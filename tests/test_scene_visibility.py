@@ -57,6 +57,28 @@ def test_fit_uses_visible_geometry_and_does_not_change_model_poses():
     assert result['unchanged']
 
 
+def test_compact_robotcell_replay_rebuilds_each_mesh_from_its_moving_link():
+    result = node_json("""
+      const fs=require('fs'),vm=require('vm');
+      vm.runInThisContext(fs.readFileSync('./src/agent/web_ui/scene_view.js','utf8'));
+      const id=[1,0,0,0,1,0,0,0,1], turn=[0,-1,0,1,0,0,0,0,1], reverse=[0,1,0,-1,0,0,0,0,1];
+      const base={body_transforms:[[0,0,0,...id],[3,0,0,...turn],[3,1,0,...id],[4,1,0,...id]],
+        transforms:[[1,0,0,...id],[3,1,0,...id],[5,1,0,...turn]]};
+      const indices={bodies:[1,2,3],body_links:[0,0,1],geoms:[1,2],geom_links:[0,1],link_bodies:[1,3]};
+      const frame={links:[[3,1,0,-1,0,0,0,-1,0,0,0,1],[4,3,0,...reverse]]};
+      const before=JSON.stringify(base);
+      console.log(JSON.stringify({poses:SceneViewer.robotCellMotionPose(base,indices,frame),
+        unchanged:before===JSON.stringify(base)}));
+    """)
+    assert result['unchanged']
+    poses = result['poses']
+    assert poses['transforms'][0][:3] == [1, 0, 0]
+    assert poses['transforms'][1] == [2, 1, 0, 0, -1, 0, 1, 0, 0, 0, 0, 1]
+    assert poses['transforms'][2] == [4, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]
+    assert poses['body_transforms'][1][:3] == [3, 1, 0]
+    assert poses['body_transforms'][2][:3] == [2, 1, 0]
+
+
 def test_pan_moves_projected_model_with_pointer_at_different_orbits_and_zoom():
     result = node_json("""
       const fs=require('fs'),vm=require('vm');
@@ -95,6 +117,66 @@ def test_render_bounds_follow_rotated_mesh_and_leave_model_unchanged():
     assert result['bounds']['low'] == [4, 21, 33]
     assert result['bounds']['high'] == [8, 23, 35]
     assert result['unchanged']
+
+
+def test_finding_highlights_only_the_compiled_part_or_explicit_link():
+    result = node_json("""
+      const fs=require('fs'),vm=require('vm');
+      vm.runInThisContext(fs.readFileSync('./src/agent/web_ui/scene_view.js','utf8'));
+      const view=Object.create(SceneViewer.prototype);
+      view.host={clientWidth:900,clientHeight:740};
+      view.bodyParents={base:'world',joint:'base',link:'joint',attached:'joint',holder:'link',datum:'holder',missing:'base',frame:'base',otherDatum:'frame'};
+      view.bodyComponents={base:'arm',joint:'arm',link:'arm',attached:'tool',holder:'arm',datum:'mount',missing:'empty',frame:'arm',otherDatum:'coarseMount'};
+      view.meshes=[['arm','base'],['arm','joint'],['arm','link'],['tool','attached'],['arm','link']].map(
+        ([componentId,bodyName],i)=>({componentId,bodyName,geomType:7,size:[1,1,1],collisionProxy:i===4}));
+      view.current={transforms:view.meshes.map((_,i)=>[i*10,0,0,1,0,0,0,1,0,0,0,1])};
+      view.setVisibleComponents(null);
+      const one=view.locateMeshes({component_id:'arm',body:'joint'});
+      const linked=view.locateMeshes({component_id:'mount',linked_part:true});
+      const missing=view.locateMeshes({component_id:'empty'});
+      const broad=view.locateMeshes({component_id:'coarseMount',linked_part:true});
+      view.setSelection(['arm'],one.indices);
+      view.fitVisible({meshIndices:one.indices});
+      const focused=view.meshes.map((mesh,i)=>view.isMeshSelected(mesh,i));
+      view.setSelection(['arm']);
+      const regular=view.isMeshSelected(view.meshes[0],0);
+      console.log(JSON.stringify({one:[...one.indices],linked:[...linked.indices],hasLink:linked.linked,
+        missing:[...missing.indices],broad:[...broad.indices],focused,regular,center:view.center}));
+    """)
+    assert result['one'] == [1, 2]
+    assert result['linked'] == [2] and result['hasLink']
+    assert result['missing'] == []
+    assert result['broad'] == []
+    assert result['focused'] == [False, True, True, False, False]
+    assert result['regular']
+    assert result['center'] == [15, 0, 0]
+
+
+def test_progressive_loader_keeps_compiled_body_mapping_when_mesh_uploads():
+    result = node_json("""
+      const fs=require('fs'),vm=require('vm');
+      vm.runInThisContext(fs.readFileSync('./src/agent/web_ui/scene_view.js','utf8'));
+      const view=Object.create(SceneViewer.prototype);
+      view.version=0;view.assemblyEnabled=true;view.meshes=[];view.status={};
+      view.host={dataset:{},classList:{add(){},remove(){},toggle(){}}};
+      view.labelLayer={replaceChildren(){}};view.resize=()=>{};
+      view.gl={createBuffer:()=>({}),bindBuffer(){},bufferData(){},deleteBuffer(){}};
+      view.stageAssembly=()=>{if(view.assembly.downloaded)view.assembly=null;};
+      const scene={center:[0,0,0],span:1,joint_preview_version:'compiled',transforms:[],
+        geoms:['base','segment'].map(body_name=>({component_id:'arm',body_name,type:7,mesh_asset:'0'})),
+        mesh_assets:{0:{vertices:1,data:Buffer.alloc(24).toString('base64')}},
+        body_parents:{base:'world',joint:'base',segment:'joint',datum:'segment'},
+        body_components:{base:'arm',joint:'arm',segment:'arm',datum:'mount'}};
+      global.fetch=async()=>({ok:true,json:async()=>scene});
+      (async()=>{
+        await view.load('/api/device-scene/view?task=compiled');
+        const joint=view.locateMeshes({component_id:'arm',body:'joint'});
+        const linked=view.locateMeshes({component_id:'mount',linked_part:true});
+        console.log(JSON.stringify({joint:[...joint.indices],linked:[...linked.indices],
+          meshes:view.meshes.map(m=>[m.bodyName,m.count]),version:view.jointPreviewVersion}));
+      })().catch(error=>{console.error(error);process.exitCode=1;});
+    """)
+    assert result == {'joint': [1], 'linked': [1], 'meshes': [['base', 1], ['segment', 1]], 'version': 'compiled'}
 
 
 def test_automatic_materials_distinguish_roles_and_preserve_authored_colors():

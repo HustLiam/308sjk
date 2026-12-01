@@ -18,6 +18,15 @@ def main(argv=None):
     p=sub.add_parser('import-package',help='按 AML 外部资源引用导入并装配，不调用 Agent')
     p.add_argument('--aml',required=True);p.add_argument('--out',required=True)
     p.add_argument('--aliases',help='显式资源路径修正 JSON；不修改源文件')
+    p=sub.add_parser('prepare-robotcell',help='从 AML 或带运动学的 DAE 生成标准 AML 并装配 RobotCell')
+    source=p.add_mutually_exclusive_group(required=True)
+    source.add_argument('--aml',help='原始 AML 资源包入口');source.add_argument('--model',help='带运动学的 COLLADA DAE')
+    p.add_argument('--io',help='人工 IO JSON，省略时仅生成隔离测试 IO');p.add_argument('--out',required=True)
+    p.add_argument('--aliases',help='包内资源路径修正 JSON')
+    p.add_argument('--component-id',help='要测试的 AML 组件 ID')
+    p.add_argument('--joint-id',action='append',help='要测试的源关节 ID，可重复提供')
+    request=p.add_mutually_exclusive_group()
+    request.add_argument('--request');request.add_argument('--request-file')
     p=sub.add_parser('prepare');source=p.add_mutually_exclusive_group(required=True)
     source.add_argument('--aml');source.add_argument('--device-ir');p.add_argument('--request',required=True)
     p.add_argument('--out',required=True);p.add_argument('--candidate-rules');p.add_argument('--offline',action='store_true')
@@ -48,6 +57,23 @@ def main(argv=None):
             result={k:report[k] for k in ('status','counts','issues','gaps','simulation_acceptance')}
             if not report['assembly']['compiled']:
                 result['assembly']=report['assembly']
+                print(json.dumps(result,ensure_ascii=False,indent=2));return 2
+        elif args.command=='prepare-robotcell':
+            from .robotcell_workflow import build_robotcell_task
+            request=Path(args.request_file).read_text(encoding='utf-8-sig') if args.request_file else args.request
+            task=build_robotcell_task(args.aml,read_json(args.io) if args.io else None,request,args.out,
+                model_path=args.model,component_id=args.component_id,joint_ids=args.joint_id,
+                aliases=read_json(args.aliases) if args.aliases else None,
+                progress=lambda message:print(message,file=sys.stderr,flush=True))
+            if task['report'] is None:
+                print(json.dumps(task['review'],ensure_ascii=False,indent=2));return 2
+            report=task['report']
+            binding=report['assembly'].get('robotcell_io') or {}
+            result={'status':report['status'],'scene_dir':task['scene'],'aml':task['aml'],
+                    'schema_validation':report['schema_validation'],'counts':report['counts'],
+                    'robotcell_io':binding,'plc_acceptance':'not_run'}
+            if not report['assembly']['compiled'] or binding.get('status') != 'bound':
+                result['assembly_error']=report['assembly'].get('compile_error') or binding.get('error')
                 print(json.dumps(result,ensure_ascii=False,indent=2));return 2
         elif args.command=='prepare':
             candidates=read_json(args.candidate_rules)['rules'] if args.candidate_rules else None

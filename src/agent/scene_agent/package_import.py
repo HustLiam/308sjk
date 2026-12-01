@@ -1,6 +1,7 @@
 """AML resource-first assembly. Import never authors missing facts or grants approval."""
 from collections import Counter
 import hashlib
+import json
 import math
 from pathlib import Path
 import re
@@ -184,6 +185,11 @@ def import_package(aml, output, *, aliases=None, progress=None, resolutions=None
     output.mkdir(parents=True, exist_ok=True)
     progress = progress or (lambda message: None)
     resources, report = inspect_package(aml, aliases)
+    from .robotcell_aml import read_position_io
+
+    position_io = read_position_io(aml)
+    if position_io:
+        report['robotcell_position_io'] = position_io
     from . import resource_mechanics
     from .resource_resolution import inventory, obj_mesh, rigid_matrix, dimensions
     resolutions = resolutions or {}
@@ -372,8 +378,11 @@ def import_package(aml, output, *, aliases=None, progress=None, resolutions=None
                         'implicit_references':sum(i['ref_type']=='implicit' for i in mapping),
                         'imported_meshes':len(importer.meshes), 'resource_files':len(resources.records),
                         'logic_models':len(logic)}
+    component_io_bound = scene_report.get('robotcell_io', {}).get('status') == 'bound'
     report['gaps'] = [
-        {'code':'io_contract_missing', 'required':'逐点 IO 名称、方向、类型、地址、初值、范围、对象/物理量、换算与响应阈值', 'effect':'不能执行 OpenPLC IO 校验'},
+        {'code':'io_contract_missing', 'required':'整场景逐点 IO 名称、方向、类型、地址、初值、范围、对象/物理量、换算与响应阈值',
+         'effect':('整场景 IO 仍未验收；已绑定组件可单独执行位置 IO 核验' if component_io_bound
+                   else '不能执行整场景 OpenPLC IO 校验')},
         {'code':'verification_requirements_missing', 'required':'检查目标、容差、响应超时', 'effect':'不能判定设备验收通过'},
         {'code':'collision_geometry_unreviewed', 'required':'适用于接触检查的碰撞体与接触排除规则', 'effect':'导入网格仅作视觉，碰撞与动力学未验收'},
         {'code':'runtime_behavior_mapping_missing', 'required':'PLCopen 行为到运行内核的映射及速度/加速度策略', 'effect':'保留逻辑模型，不执行整机行为'}]
@@ -407,6 +416,13 @@ def build_scene(nodes, meshes, manifest, output):
     option = ET.SubElement(root, 'option', gravity='0 0 0')
     ET.SubElement(option, 'flag', contact='disable')
     ET.SubElement(root, 'size', memory='128M')
+    position_io = manifest.get('robotcell_position_io')
+    if position_io:
+        from .robotcell_io import MODEL_IO_TEXT
+
+        metadata = {'format': '308sjk.robotcell_model_io/1', 'aml_sha256': manifest['source']['sha256'], **position_io}
+        ET.SubElement(ET.SubElement(root, 'custom'), 'text', name=MODEL_IO_TEXT,
+                      data=json.dumps(metadata, ensure_ascii=True, separators=(',', ':')))
     asset = ET.SubElement(root, 'asset'); world = ET.SubElement(root, 'worldbody')
     names = {key:'b'+str(i) for i,key in enumerate(nodes)};mesh_names = {};mesh_manifest=[]
     for i,(key, mesh) in enumerate(meshes.items()):
@@ -450,6 +466,25 @@ def build_scene(nodes, meshes, manifest, output):
             ET.SubElement(body,'site',name='s'+names[key],size='.002',rgba='0 .6 .6 0')
         built[key]=body;active.remove(key);return body
     for key in nodes:build(key)
+    tool_frames = {}
+    for c in manifest['components']:
+        declared = c['attributes'].get('RobotCellToolFrame', {}).get('children')
+        if declared is None:
+            continue
+        keys = {'Name': 'name', 'SourceFile': 'source_file',
+                'SourceNodeSID': 'sid'} if 'SourceNodeSID' in declared else {
+                'Name': 'name', 'SourceFile': 'source_file', 'SourceNodeID': 'source_id'}
+        source = {field: declared.get(attr, {}).get('value') for attr, field in keys.items()}
+        matches = [key for key, node in nodes.items() if node['component_id'] == c['id']
+                   and all(value and node.get(field) == value for field, value in source.items())]
+        if len(matches) != 1:
+            manifest['issues'].append({'code': 'tool_frame_unresolved', 'source': c['id'],
+                                       'detail': 'AML 声明的末端框架无法唯一绑定到已导入的 DAE 节点。'})
+            continue
+        key = matches[0]
+        site = 'tcp_' + names[key]
+        ET.SubElement(built[key], 'site', name=site, size='.008', rgba='0 .75 .9 1')
+        tool_frames[c['id']] = {**source, 'site': site, 'body': names[key]}
     interface_sites=[]
     for c in manifest['components']:
         for name,matrix in c.get('mechanical_definition',{}).get('interfaces',{}).items():
@@ -482,6 +517,8 @@ def build_scene(nodes, meshes, manifest, output):
             'joint_records':joints,'attachment_checks':checks,'interface_sites':interface_sites,'collision_validation':'not_run',
             'physics_profile':'import_preview_uniform_mass_inertia_zero_gravity',
             'model_xml_sha256':hashlib.sha256(xml.encode()).hexdigest()}
+    if tool_frames:
+        result['robotcell_tool_frames'] = tool_frames
     try:
         m=mujoco.MjModel.from_xml_path(str(output/'scene.xml'));d=mujoco.MjData(m);mujoco.mj_forward(m,d)
         errors=[]
@@ -519,6 +556,28 @@ def build_scene(nodes, meshes, manifest, output):
         result.update(compiled=True,actual_bodies=m.nbody,actual_joints=m.njnt,actual_geoms=m.ngeom,
                       max_body_position_error_m=max(errors,default=0),finite=bool(np.isfinite(d.xpos).all()),
                       structural_checks=structure,structural_checks_passed=all(s['passed'] for s in structure))
+        if position_io:
+            from .robotcell_io import BoundModel, MODEL_IO_REPORT, compiled_position_io
+
+            evidence = {**metadata, 'status': 'failed', 'scene_sha256': result['model_xml_sha256']}
+            try:
+                if manifest['schema_validation'].get('status') != 'passed' or not result['structural_checks_passed']:
+                    raise ValueError('AML XSD or MuJoCo structural checks did not pass')
+                if compiled_position_io(m) != metadata:
+                    raise ValueError('Compiled MuJoCo IO metadata differs from input AML')
+                owners = {names[key]: {'component_id': node['component_id']} for key, node in nodes.items()}
+                channels = BoundModel.resolve_channels(position_io, m, owners, joints)
+                evidence.update(status='bound', channels=channels)
+            except (ValueError, KeyError, TypeError) as exc:
+                evidence['error'] = str(exc)
+                manifest['issues'].append({'code': 'robotcell_position_io_binding_failed', 'detail': str(exc)})
+            write_json(output / MODEL_IO_REPORT, evidence)
+            result['robotcell_io'] = {k: evidence[k] for k in ('status', 'aml_sha256', 'scene_sha256')}
+            result['robotcell_io'].update(points=len(position_io['io_list']), bindings=len(evidence.get('channels', {})),
+                                         joints=len({c['joint_id'] for c in evidence.get('channels', {}).values()}),
+                                         report=MODEL_IO_REPORT)
+            if evidence.get('error'):
+                result['robotcell_io']['error'] = evidence['error']
     except (ValueError, mujoco.FatalError) as exc:
         result['compile_error']=str(exc)
     write_json(output/'assembly_checks.json', result)

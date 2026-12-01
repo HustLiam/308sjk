@@ -1,10 +1,13 @@
 """Binding/encoding/ownership tests; ScanClient is explicitly not a real PLC."""
 from copy import deepcopy
 from contextlib import contextmanager
+import hashlib
+import json
 import math
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
@@ -13,7 +16,8 @@ import numpy as np
 import pytest
 
 from src.agent.scene_agent.robotcell_io import (
-    BoundModel, Bridge, TestDriver, exercise, harness_ir, read_json, validate, load_config, component_id, config_paths,
+    BoundModel, Bridge, TestDriver, compiled_position_io, exercise, harness_ir, read_json, validate, load_config,
+    component_id, config_paths, verify_robotcell,
 )
 from src.agent.scene_agent.plc_test import harness
 
@@ -132,6 +136,56 @@ def test_rebuild_rebinds_qpos_instead_of_storing_offsets(config):
         assert rebuilt.channels[name]['jnt_qposadr'] == row['jnt_qposadr'] + 7
         assert rebuilt.channels[name]['joint_id'] == row['joint_id'] + 1
     assert 'jnt_qposadr' not in PROFILE.read_text()
+
+
+def test_aml_owns_native_binding_and_offline_result(tmp_path):
+    from src.agent.scene_agent.package_import import build_scene
+    from src.agent.scene_agent.robotcell_aml import _merge
+
+    owner = 'device-id'
+    base = {'component_id': owner, 'type': 'INT'}
+    binding = {'source_file': 'robot.dae', 'source_id': 'joint-1', 'deg_per_count': .02}
+    points = [
+        {**base, **binding, 'name': 'goal', 'role': 'target', 'dir': 'output', 'address': '%QW100'},
+        {**base, **binding, 'name': 'position', 'role': 'actual', 'dir': 'input', 'address': '%QW110'},
+        {**base, 'name': 'enabled', 'role': 'enable', 'dir': 'output', 'address': '%QW106'},
+        {**base, 'name': 'feedback_sequence', 'role': 'feedback_sequence', 'dir': 'input', 'address': '%QW116'},
+    ]
+    aml = tmp_path / 'input.aml'
+    root = ET.fromstring(f'<CAEXFile><InstanceHierarchy Name="Cell"><InternalElement Name="Robot" '
+                         f'ID="{owner}"/></InstanceHierarchy></CAEXFile>')
+    _merge(root, {'io_list': points})
+    ET.ElementTree(root).write(aml, encoding='utf-8', xml_declaration=True)
+    metadata = {'io_list': points}
+    manifest = {'schema_validation': {'status': 'passed'}, 'source': {'sha256': hashlib.sha256(aml.read_bytes()).hexdigest()},
+                'components': [{'id': owner, 'attributes': {}}], 'interfaces': [], 'connections': [], 'issues': [],
+                'robotcell_position_io': metadata}
+    joint = {'locked': False, 'type': 'hinge', 'pos': [0, 0, 0], 'axis': [0, 0, 1], 'initial': .1,
+             'range': [-.9, .9], 'source_file': 'robot.dae', 'source_id': 'joint-1'}
+    nodes = {owner: {'name': 'Robot', 'parent': None, 'world': np.eye(4), 'joint': joint,
+                     'component_id': owner, 'meshes': []}}
+    output = tmp_path / 'scene'
+    output.mkdir()
+    result = build_scene(nodes, {}, manifest, output)
+    (output / 'package_manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    assert result['robotcell_io']['status'] == 'bound'
+    model = mujoco.MjModel.from_xml_path(str(output / 'scene.xml'))
+    assert compiled_position_io(model)['io_list'] == points
+    assert model.njnt == 1 and model.nu == 0 and model.opt.gravity.tolist() == [0, 0, 0]
+
+    adapter = {'runtime': {'host': '127.0.0.1', 'port': 1502, 'web_url': 'http://127.0.0.1:8081'},
+               'cycle_hz': 30, 'command_timeout_s': 2.0}
+    motion = {'max_speed_deg_s': 30}
+    report = verify_robotcell(aml, output, tmp_path / 'offline', adapter=adapter, motion=motion, offline=True)
+    assert report['status'] == 'passed', report
+    assert report['mode'] == 'modbus_scan_substitute' and not report['openplc_verified']
+    assert report['enable_cleared'] and report['unbound_qpos_unchanged']
+    assert all(event['feedback'] == event['plc_observed_inputs'] for event in report['events'])
+    assert not (tmp_path / 'offline/deployment.json').exists()
+
+    aml.write_bytes(aml.read_bytes() + b'\n')
+    stale = verify_robotcell(aml, output, tmp_path / 'stale', adapter=adapter, motion=motion, offline=True)
+    assert stale['stage'] == 'binding' and stale['status'] == 'failed'
 
 
 @pytest.mark.parametrize('mutation', ['address', 'direction', 'scale', 'duplicate', 'component', 'pair', 'enable'])
@@ -287,6 +341,23 @@ def test_model_supplies_limits_and_motion_settings_supply_speed(config):
     with pytest.raises(ValueError, match='range'):
         rebound.advance(values, 1 / slow['adapter']['cycle_hz'], True)
     assert np.array_equal(rebound.data.qpos, before)
+
+
+def test_cartesian_bridge_rate_limit_keeps_joint_interpolation_ratio(config):
+    bound = small_model(config)
+    counts = {}
+    for p in bound.targets:
+        index = bound.channels[p['name']]['jnt_qposadr']
+        counts[p['name']] = round(math.degrees(bound.data.qpos[index]) / p['deg_per_count'])
+        bound.data.qpos[index] = math.radians(counts[p['name']]*p['deg_per_count'])
+    before = bound.data.qpos.copy()
+    first, second = bound.targets[:2]
+    counts[first['name']] += 200
+    counts[second['name']] += 100
+    bound.advance(counts, 1/config['adapter']['cycle_hz'], True, coordinated=True)
+    diff = np.degrees(bound.data.qpos-before)
+    assert diff[0] == pytest.approx(config['motion']['max_speed_deg_s']/config['adapter']['cycle_hz'])
+    assert diff[1] == pytest.approx(diff[0]*second['deg_per_count']/first['deg_per_count']/2)
 
 
 def test_separate_files_resolve_paths_and_invalidate_preview(tmp_path, monkeypatch):

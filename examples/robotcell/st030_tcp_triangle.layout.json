@@ -1,0 +1,37 @@
+{
+  "resources_digest": "6fe5bb529da11552978af7c71d8859537f67e41476bf84fab21900c5eb68c956",
+  "device_files": [
+    "KR240R2700prime_2_Product.dae",
+    "KR240R2700prime_3_Product.dae",
+    "KR240R2700prime_4_Product.dae"
+  ],
+  "layout": {
+    "name": "ST030 三角形末端交接",
+    "placements": [
+      {
+        "key": "device_01",
+        "parent_key": null,
+        "position_m": [0, 0, 0],
+        "rotation_deg": [0, 0, 91.5],
+        "source": "assumed",
+        "evidence": "ST030 同源 DAE 已验证的隔离仿真三角布局，1 号底座为工位原点。"
+      },
+      {
+        "key": "device_02",
+        "parent_key": null,
+        "position_m": [1.8, 0, 0],
+        "rotation_deg": [0, 0, 178.6],
+        "source": "assumed",
+        "evidence": "ST030 同源 DAE 已验证的隔离仿真三角布局，2 号法兰初态朝向 1 号侧。"
+      },
+      {
+        "key": "device_03",
+        "parent_key": null,
+        "position_m": [0.9, 1.5588457, 0],
+        "rotation_deg": [0, 0, -103.6],
+        "source": "assumed",
+        "evidence": "ST030 同源 DAE 已验证的隔离仿真三角布局，3 号朝向为接近和向上脱离保留空间。"
+      }
+    ]
+  }
+}

@@ -57,6 +57,7 @@ class ColladaImporter:
         self.resources = resources
         self.meshes = {}
         self.issues = []
+        self.defaulted_joint_initials = set()
 
     def settings(self, path):
         root, _ = self.resources.document(path)
@@ -220,7 +221,8 @@ class ColladaImporter:
                 vp = parameter(text(value, 'param')) if value is not None else None
                 initial = float(text(vp, 'float', '0')) if vp is not None else float(text(value, 'float', '0')) if value is not None else 0.
                 if len(sidref.split('/')) >= 2:
-                    bindings[sidref.split('/')[-2]] = (bind.get('target', '').rsplit('/', 1)[0], initial)
+                    initial_declared = bool(text(vp if vp is not None else value, 'float')) if value is not None else False
+                    bindings[sidref.split('/')[-2]] = (bind.get('target', '').rsplit('/', 1)[0], initial, initial_declared)
             roots = root.findall('./{*}scene/{*}instance_kinematics_scene/{*}bind_kinematics_model')
             for model in models:
                 common = child(model, 'technique_common')
@@ -241,7 +243,9 @@ class ColladaImporter:
                         declared = joints.get(alias)
                         if declared is None or alias not in bindings:
                             raise SceneError('运动副缺少定义或视觉绑定：' + alias, 'resource_import')
-                        target, initial_raw = bindings[alias]; moving = find_node(target)
+                        target, initial_raw, initial_declared = bindings[alias]; moving = find_node(target)
+                        if not initial_declared:
+                            self.defaulted_joint_initials.add((relative, declared.get('id')))
                         kinds = [x for x in declared if tag(x) in ('revolute', 'prismatic')]
                         if len(kinds) != 1:
                             raise SceneError('目前只支持单轴转动副/移动副：' + alias, 'resource_import')

@@ -39,9 +39,11 @@ class SceneAppearance {
           float fade=smoothstep(.48,1.,length((world.xy-floorArea.xy)/floorArea.z));
           rgb=mix(rgb,background,fade);
         }else{
-          float edge=pow(1.-facing,2.5)*selected;
+          float highlight=min(selected,1.), finding=max(selected-1.,0.);
+          float edge=pow(1.-facing,2.5)*highlight;
+          rgb=mix(rgb,vec3(.025,.60,.65),finding*.55);
           rgb=mix(rgb,vec3(.08,.72,.77),edge*.65);
-          rgb+=vec3(.03,.055,.05)*selected;
+          rgb+=vec3(.03,.055,.05)*highlight;
         }
         pixel=vec4(clamp(rgb,0.,1.),1.);
       }`);
@@ -140,8 +142,9 @@ class SceneAppearance {
     gl.uniform1f(u.ground,0);
     for(const {mesh,index,matrix} of items){
       const material=this.material(mesh),color=collisions.has(index)?[.95,.12,.12]:(v.current.colors?.[index]?.slice(0,3)||material.color);
+      const selected=v.isMeshSelected?.(mesh,index)??v.selectedIds.has(mesh.componentId);
       gl.uniformMatrix4fv(u.model,false,matrix);gl.uniform3fv(u.baseColor,color);gl.uniform1f(u.roughness,material.roughness);gl.uniform1f(u.metalness,material.metalness);
-      gl.uniform1f(u.selected,v.selectedIds.has(mesh.componentId)?1:0);this.bind(mesh,true);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      gl.uniform1f(u.selected,selected?(v.selectedMeshIndices?2:1):0);this.bind(mesh,true);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     }
   }
 }
@@ -155,7 +158,8 @@ class SceneViewer {
     this.gl=this.canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
     if(!this.gl)throw new Error('浏览器未启用 WebGL2');
     this.source=null;this.meshes=[];this.ink=[];this.strokes=[];this.previous=null;this.current=null;
-    this.selectedIds=new Set();this.onSelect=null;this.selectionEnabled=true;this.pickTarget=null;
+    this.selectedIds=new Set();this.selectedMeshIndices=null;this.bodyParents={};this.bodyComponents={};
+    this.onSelect=null;this.selectionEnabled=true;this.pickTarget=null;
     this.visibleComponents=null;this.componentChildren={};this.onDraw=null;this.litSelection=false;
     this.showMechanism=true;this.mechanism=null;this.mechanismLabels=[];this.mechanismLeaders=[];
     this.labelLayer=document.createElement('div');this.labelLayer.className='view-mechanism-labels';host.append(this.labelLayer);
@@ -232,7 +236,7 @@ class SceneViewer {
     this.visibleComponents=null;this.componentChildren={};
     for(const mesh of this.meshes)this.gl.deleteBuffer(mesh.buffer);
     this.meshes=[];this.previous=null;this.current=null;this.ink=[];this.strokes=[];this.inkVertices=0;this.run=null;
-    this.selectedIds.clear();this.status.textContent='';
+    this.selectedIds.clear();this.selectedMeshIndices=null;this.bodyParents={};this.bodyComponents={};this.status.textContent='';
     this.mechanism=null;this.labelLayer.replaceChildren();this.mechanismLabels=[];this.mechanismLeaders=[];
   }
   async load(source,live){
@@ -268,7 +272,8 @@ class SceneViewer {
         return buffers.get(g.mesh_asset);
       };
       for(const mesh of this.meshes)this.gl.deleteBuffer(mesh.buffer);
-      this.meshes=scene.geoms.map(g=>({...geometry(g),color:g.color,size:g.size,geomType:g.type,collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null}));
+      this.meshes=scene.geoms.map(g=>({...geometry(g),color:g.color,size:g.size,geomType:g.type,collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null,bodyName:g.body_name||null}));
+      this.bodyParents=scene.body_parents||{};this.bodyComponents=scene.body_components||{};
       adopted=true;this.previewQuality=scene.preview_quality||null;
       this.center=scene.center;this.span=scene.span;this.previous=this.current={transforms:scene.transforms,body_transforms:scene.body_transforms,time:performance.now()};
       this.mechanism=scene.mechanism;this.labelLayer.replaceChildren();this.mechanismLeaders=[];
@@ -339,8 +344,9 @@ class SceneViewer {
         const asset=assets[g.mesh_asset],key=asset?(asset.url||scope+':'+g.mesh_asset):null;
         const geometry=asset?(this.assemblyBuffers.get(key)||{count:0}):this.mesh(g.type,g.size,g.vertices);
         return {...geometry,assetKey:key,assemblyPrimitive:!asset,color:g.color,size:g.size,geomType:g.type,
-          collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null};
+          collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null,bodyName:g.body_name||null};
       });
+      this.bodyParents=scene.body_parents||{};this.bodyComponents=scene.body_components||{};
       this.releaseAssemblyBuffers(used);
       this.center=scene.center;this.span=scene.span;this.previous=null;
       this.current={transforms:scene.transforms,body_transforms:scene.body_transforms,time:performance.now()};
@@ -434,15 +440,42 @@ class SceneViewer {
     const units=2*1.3*this.camera[2]*Math.tan(.4)/Math.max(1,this.host.clientHeight);
     this.camera[3]-=dx*units;this.camera[4]+=dy*units;
   }
-  setSelection(ids){this.selectedIds=new Set(ids);}
+  setSelection(ids,meshIndices=null){this.selectedIds=new Set(ids);this.selectedMeshIndices=meshIndices;}
+  isMeshSelected(mesh,index){return this.selectedMeshIndices?this.selectedMeshIndices.has(index):this.selectedIds.has(mesh.componentId);}
+  locateMeshes(target){
+    const matching=(id,body=null)=>new Set(this.meshes.flatMap((mesh,index)=>{
+      if(mesh.componentId!==id||mesh.collisionProxy||mesh.geomType===0)return [];
+      if(!body)return [index];
+      for(let name=mesh.bodyName;name;name=this.bodyParents[name])if(name===body)return [index];
+      return [];
+    }));
+    const own=matching(target.component_id,target.body);
+    if(own.size||target.body||!target.linked_part)return {indices:own,linked:false};
+    // An explicitly bound AML reference is a compiled child of its DAE part.
+    const anchors=Object.keys(this.bodyComponents).filter(name=>this.bodyComponents[name]===target.component_id&&
+      this.bodyComponents[this.bodyParents[name]]!==target.component_id);
+    const parent=anchors.length===1?this.bodyParents[anchors[0]]:null;
+    const owner=this.bodyComponents[parent];
+    const ownerMeshes=owner?matching(owner).size:0;
+    for(let body=parent;owner&&this.bodyComponents[body]===owner;body=this.bodyParents[body]){
+      const part=matching(owner,body);
+      if(part.size){
+        // An ancestor containing the entire device does not locate a particular part.
+        if(body===parent||part.size<ownerMeshes)return {indices:part,linked:true};
+        break;
+      }
+    }
+    return {indices:own,linked:false};
+  }
   setVisibleComponents(ids){this.visibleComponents=ids===null?null:new Set(ids);}
   isComponentVisible(id){return this.visibleComponents===null||this.visibleComponents.has(id);}
-  fitVisible({top=100,bottom=40}={}){
+  fitVisible({top=100,bottom=40,meshIndices=null}={}){
     if(!this.current||!this.meshes.length)return;
     const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];let found=false;
-    this.meshes.forEach((mesh,i)=>{if(!this.isComponentVisible(mesh.componentId)||mesh.collisionProxy||mesh.geomType===0)return;
+    this.meshes.forEach((mesh,i)=>{if(!this.isComponentVisible(mesh.componentId)||mesh.collisionProxy||mesh.geomType===0||(meshIndices&&!meshIndices.has(i)))return;
       const t=this.current.transforms[i];if(!t)return;found=true;
-      for(let k=0;k<3;k++){const size=mesh.size||[.05,.05,.05],extent=Math.max(.025,Math.abs(t[3+k*3])*size[0]+Math.abs(t[4+k*3])*size[1]+Math.abs(t[5+k*3])*size[2]);low[k]=Math.min(low[k],t[k]-extent);high[k]=Math.max(high[k],t[k]+extent);}
+      const bounds=SceneAppearance.bounds(mesh,t);
+      for(let k=0;k<3;k++){low[k]=Math.min(low[k],bounds.low[k]);high[k]=Math.max(high[k],bounds.high[k]);}
     });
     if(!found)return;
     this.center=low.map((v,k)=>(v+high[k])/2);this.span=Math.max(.4,...high.map((v,k)=>v-low[k]))*1.2;
@@ -509,8 +542,8 @@ class SceneViewer {
       if((mesh.collisionProxy && !this.showCollision) || (mesh.visualMesh && this.showCollision))return;
       const b=current.transforms[i],a=old?.transforms[i]||b;
       const values=this.assemblyTransform(mesh,b.map((v,j)=>j<3?a[j]+(v-a[j])*t:v));
-      const selected=this.selectedIds.has(mesh.componentId),id=mesh.componentId?i+1:0;
-      const color=picking?[(id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255,1]:collisions.has(i)?[.95,.12,.12,1]:selected?(this.litSelection?[.89,.65,.34,1]:[1,.67,.1,1]):(current.colors?.[i]||mesh.color);
+      const selected=this.isMeshSelected(mesh,i),id=mesh.componentId?i+1:0;
+      const color=picking?[(id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255,1]:collisions.has(i)?[.95,.12,.12,1]:selected?(this.selectedMeshIndices?[.025,.68,.72,1]:this.litSelection?[.89,.65,.34,1]:[1,.67,.1,1]):(current.colors?.[i]||mesh.color);
       gl.uniformMatrix4fv(this.uniform.model,false,SceneViewer.transform(values));gl.uniform4fv(this.uniform.color,color);gl.uniform1f(this.uniform.unlit,picking||(selected&&!this.litSelection)?1:0);this.buffer(mesh.buffer);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     });
     }
@@ -553,6 +586,51 @@ class SceneViewer {
     const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
     for(let i=0;i<vertices.length;i+=6)for(let k=0;k<3;k++){low[k]=Math.min(low[k],vertices[i+k]);high[k]=Math.max(high[k],vertices[i+k]);}
     return {center:low.map((v,k)=>(v+high[k])/2),half:low.map((v,k)=>(high[k]-v)/2)};
+  }
+  static robotCellMotionPose(base,indices,frame){
+    const patch=(reference,ids,poses)=>{
+      const result=reference.slice();
+      ids.forEach((id,index)=>{if(id<result.length)result[id]=poses[index];});
+      return result;
+    };
+    if(!indices.link_bodies){
+      return {transforms:patch(base.transforms,indices.geoms,frame.geoms),
+        body_transforms:patch(base.body_transforms,indices.bodies,frame.bodies)};
+    }
+    // Compute the rigid world-space delta of each moving link from the assembled pose.
+    const deltas=indices.link_bodies.map((body,index)=>{
+      const now=frame.links[index],initial=base.body_transforms[body],rotation=[];
+      for(let row=0;row<3;row++){
+        for(let col=0;col<3;col++){
+          const r=3+row*3,c=3+col*3;
+          rotation.push(now[r]*initial[c]+now[r+1]*initial[c+1]+now[r+2]*initial[c+2]);
+        }
+      }
+      const translation=now.slice(0,3).map((value,row)=>{
+        const r=row*3;
+        return value-rotation[r]*initial[0]-rotation[r+1]*initial[1]-rotation[r+2]*initial[2];
+      });
+      return {rotation,translation};
+    });
+    const move=(reference,ids,links)=>{
+      const poses=reference.slice();
+      ids.forEach((id,index)=>{
+        const source=reference[id],{rotation,translation}=deltas[links[index]];
+        const pose=[];
+        for(let row=0;row<3;row++){
+          const r=row*3;
+          pose.push(translation[row]+rotation[r]*source[0]+rotation[r+1]*source[1]+rotation[r+2]*source[2]);
+        }
+        for(let row=0;row<3;row++){
+          const r=row*3;
+          for(let col=3;col<6;col++)pose.push(rotation[r]*source[col]+rotation[r+1]*source[col+3]+rotation[r+2]*source[col+6]);
+        }
+        poses[id]=pose;
+      });
+      return poses;
+    };
+    return {transforms:move(base.transforms,indices.geoms,indices.geom_links),
+      body_transforms:move(base.body_transforms,indices.bodies,indices.body_links)};
   }
   static transform(v){return new Float32Array([v[3],v[6],v[9],0,v[4],v[7],v[10],0,v[5],v[8],v[11],0,v[0],v[1],v[2],1]);}
   static perspective(fov,aspect,near,far){const f=1/Math.tan(fov/2);return [f/aspect,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0];}
