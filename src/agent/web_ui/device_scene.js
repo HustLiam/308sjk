@@ -4,11 +4,14 @@
   const sceneText=globalThis.DeviceSceneText;
   let config=null,current=null,working=false,loading=false,timer=null,viewer=null;
   let agentSubmitting=false;
-  let chosen=new Set(),componentKey='',resultKey='',listingKey='',replay=null,playing=false,replayStart=0,replayOffset=0;
+  let chosen=new Set(),componentKey='',resultKey='',amlIOKey='',listingKey='',replay=null,playing=false,replayStart=0,replayOffset=0;
   let tree=null,activeComponent=null,collapsed=new Set(),interfaceChoices=new Map(),editingInterface=null,treeInitialized=false;
   let reviewSelection=new Map(),reviewContext=null;
   let publishedFrozenKey='',previewTask='';
+  let motionPresentation=null,motionTimer=null,launchedMotion=null;
+  let stationSubmitted=null;
   let visibilityMode='only',visibleComponents=null,visibilityModel='';
+  let findingFocus=null;
   const jointPanel=new JointPreviewPanel($('ds-joint-preview'),api,()=>{playing=false;replay=null;$('ds-play').textContent='播放测试回放';});
   jointPanel.onChange=()=>controls();
   let sourceVersion=0,publishedSourceKey='';
@@ -33,10 +36,26 @@
     window.dispatchEvent(new CustomEvent('device-scene-selected',{detail:source}));
   }
   const phaseNames={draft:'待生成',generating:'生成中',editing:'调整中',build:'构建中',check:'检查中',freeze:'冻结中',testing:'测试中',revalidate:'组件复查中',stopping:'停止中',ready:'已生成',failed:'失败',cancelled:'已停止',interrupted:'已中断'};
+  Object.assign(phaseNames,{importing:'导入资源中',preparing_robotcell:'审查与装配中',verifying_robotcell:'组件 IO 检验中',moving_robotcell:'OPC UA 运动验证中',reviewing_station:'工位审查中',assembling_station:'工位装配审查中'});
+  const stationStatuses={awaiting_layout_approval:'布局待确认',needs_clarification:'工位输入待澄清',blocked:'工位审查未通过',assembled:'工位已装配'};
+  function stationReviewStatus(review){
+    if(review.stage==='post_build_review'){
+      if(review.status==='needs_clarification')return '工艺待澄清';
+      if(review.status==='blocked')return '工艺审查未通过';
+    }
+    return stationStatuses[review.status];
+  }
   const fileNames={'input.aml':'设备 AML','device_ir.json':'DeviceIR','task.json':'任务清单','patch.json':'局部修改补丁','scene.xml':'MuJoCo 模型 XML','scene.physical.json':'设备场景 JSON','io_map.json':'AML IO 绑定','assembly_checks.json':'装配检查报告','behavior_checks.json':'设备行为报告','model.freeze.json':'模型冻结清单'};
   Object.assign(fileNames,{'simulation_tests.json':'生成的仿真测试脚本','simulation_test_results.json':'仿真测试模块结果','robot_io_rules.json':'六轴 IO 绑定校验规则','test_safety.json':'测试防碰撞预检'});
   Object.assign(fileNames,{'verification_parameters.json':'模型校验参数 JSON','io_test.xml':'OpenPLC IO 测试程序','plc_test_contract.json':'PLC 测试通道配置'});
   Object.assign(fileNames,{'package_manifest.json':'AML 资源总清单与缺项','data_destinations.json':'数据去向与节点映射','mesh_manifest.json':'网格尺寸与来源','logic_models.json':'保留的行为模型','body_mapping.json':'仿真组件映射'});
+  Object.assign(fileNames,{'requirement.txt':'原始工艺需求','robotcell.io.json':'人工 IO 地址表','standard.aml':'标准 AML','robotcell_review.json':'输入与工艺审查','robotcell_io_bindings.json':'实际关节与 AML IO 绑定','test_report.json':'组件 IO 检验报告','compilation.log':'OpenPLC 编译日志','deployment.json':'专用 OpenPLC 部署记录'});
+  Object.assign(fileNames,{'robotcell.io.generated.json':'生成的隔离测试 IO','robotcell_authoring.json':'AML 生成依据'});
+  Object.assign(fileNames,{'station_layout.json':'工位布局方案','station_sources.json':'工位源模型清单','station_evidence.json':'工位装配证据','station_review.json':'工位布局与装配审查'});
+  const motionFileNames={'request.json':'运动要求与关节能力','motion_plan.json':'关节运动计划','cartesian_plan.json':'末端工艺规划',
+    'trajectory.json':'连续插补轨迹','plc.xml':'生成的 PLCopen XML',
+    'plc_mapping.json':'OPC UA 信号映射','gates.json':'PLC 代码闸门记录','compilation.log':'OpenPLC 编译日志',
+    'deployment.json':'OpenPLC v3 部署记录','test_report.json':'OPC UA 运行与反馈报告'};
   const layerNames={device_description:'设备描述',component_model:'组件模型',assembly:'装配关系',plc_logic:'PLC 逻辑'};
   layerNames.simulation_test='仿真测试';
   const qs=object=>new URLSearchParams(object).toString();
@@ -58,6 +77,29 @@
   function element(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
   function link(host,label,path,type){const a=element('a',label);a.href=fileUrl(path,type);a.download='';host.append(a);}
   function table(host,headers,rows){const t=element('table'),head=element('thead'),tr=element('tr');for(const h of headers)tr.append(element('th',h));head.append(tr);t.append(head);const body=element('tbody');for(const row of rows){const r=element('tr');for(const value of row)r.append(element('td',typeof value==='object'?JSON.stringify(value):String(value??'—')));body.append(r);}t.append(body);host.append(t);}
+  function amlIOTable(host,setup){
+    const role={target:'位置目标',actual:'位置反馈',enable:'驱动使能',feedback_sequence:'反馈序号'};
+    const multi=new Set(setup.signals.map(point=>point.component_id)).size>1;
+    const names=new Map(current.device_ir?.components.map(component=>[component.id,component.name])||[]);
+    table(host,[...(multi?['设备']:[]),'AML 信号','类型','地址','PLC 方向','用途','实际 MuJoCo 关节'],setup.signals.map(point=>{
+      const binding=Object.hasOwn(setup.joint_bindings,point.name)?setup.joint_bindings[point.name]:null;
+      const joint=binding?[binding.source_joint,binding.joint_name].filter(Boolean).join(' · '):point.source_id?'待绑定':'设备级';
+      const device=multi?[names.get(point.component_id)||point.component_id]:[];
+      return [...device,point.name,point.type,point.address,point.dir+' · '+(point.dir==='input'?'仿真 → PLC':'PLC → 仿真'),role[point.role],joint];
+    }));
+  }
+  function renderAmlIO(){
+    const setup=current?.robotcell_setup,show=!!setup?.signals.length;
+    const key=JSON.stringify([current?.id,setup?.signals,setup?.joint_bindings]);
+    if(key===amlIOKey)return;amlIOKey=key;
+    $('ds-aml-io').hidden=!show;
+    $('ds-aml-io-jump').hidden=!show;
+    const host=$('ds-aml-io-table');host.replaceChildren();
+    if(!show)return;
+    const mapped=Object.values(setup.joint_bindings),joints=new Set(mapped.map(item=>item.joint_id));
+    $('ds-aml-io-status').textContent=setup.signals.length+' 个信号 · '+(mapped.length?mapped.length+' 个位置通道绑定到 '+joints.size+' 个实际关节':'关节绑定待完成');
+    amlIOTable(host,setup);
+  }
   async function api(path,data){
     if(!config)config=await (await fetch('/api/config')).json();
     const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Agent-Token':config.token},body:JSON.stringify(data)});
@@ -73,7 +115,9 @@
     if(!viewer)return;
     if(viewer.jointPreviewVersion!==visibilityModel){visibilityModel=viewer.jointPreviewVersion;visibleComponents=null;if(visibilityMode==='custom')visibilityMode='only';}
     if(visibilityMode==='all')visibleComponents=null;
-    else if(visibilityMode==='only')visibleComponents=chosen.size?visibilitySelection():null;
+    else if(visibilityMode==='only')visibleComponents=findingFocus
+      ?(findingFocus.indices?.size?new Set([...findingFocus.indices].map(i=>viewer.meshes[i].componentId)):null)
+      :(chosen.size?visibilitySelection():null);
     else if(visibilityMode==='station'){
       const byId=new Map((current?.device_ir?.components||[]).map(c=>[c.id,c])),stations=new Set();
       for(const id of chosen){let c=byId.get(id),candidate=c,seen=new Set();while(c&&!seen.has(c.id)){seen.add(c.id);candidate=c;if(/^ST\d/i.test(c.name))break;c=byId.get(c.parent_id);}if(candidate)stations.add(candidate.id);}
@@ -88,12 +132,13 @@
       button.setAttribute('aria-pressed',String(shown));button.title=(shown?'隐藏 ':'显示 ')+(tree?.nodes.get(id)?.name||id);button.setAttribute('aria-label',button.title);button.classList.toggle('is-off',!shown);
     }
   }
-  function fitSelection(){if(viewer?.meshes.length)viewer.fitVisible({top:110,bottom:jointPanel.host.hidden?45:jointPanel.host.offsetHeight+50});}
+  function fitSelection(){if(viewer?.meshes.length)viewer.fitVisible({top:110,bottom:jointPanel.host.hidden?45:jointPanel.host.offsetHeight+50,
+    meshIndices:findingFocus?.indices?.size?findingFocus.indices:null});}
   function changeVisibility(mode){
     if(!current?.scene_ready)return;
-    if(mode==='hide'){visibleComponents=new Set(visibleComponents??current.device_ir.components.map(c=>c.id));for(const id of visibilitySelection())visibleComponents.delete(id);visibilityMode='custom';}
-    else visibilityMode=mode;
-    syncVisibility();fitSelection();
+    if(mode==='hide'){findingFocus=null;visibleComponents=new Set(visibleComponents??current.device_ir.components.map(c=>c.id));for(const id of visibilitySelection())visibleComponents.delete(id);visibilityMode='custom';syncSelection();}
+    else{visibilityMode=mode;syncVisibility();}
+    fitSelection();
   }
   function filterComponents(){
     const query=$('ds-component-search').value.trim().toLowerCase();
@@ -111,9 +156,11 @@
     for(const j of joints)if(chosen.has(j.id)){highlighted.add(j.parent_body);highlighted.add(j.child_body);}
     for(const c of components){const seen=new Set();let parent=tree?.parents.get(c.id);
       while(parent&&!seen.has(parent)){if(highlighted.has(parent)){highlighted.add(c.id);break;}seen.add(parent);parent=tree.parents.get(parent);}}
-    if(viewer)viewer.setSelection(highlighted);
+    updateFindingHighlight();
+    if(viewer)viewer.setSelection(highlighted,findingFocus?(findingFocus.indices||new Set()):null);
     syncVisibility();
-    jointPanel.sync(current,chosen,viewer);
+    const replaying=motionPresentation?.playing;
+    jointPanel.sync(replaying?{...current,busy:true}:current,chosen,viewer);
     if(scrollId&&chosen.has(scrollId))activeComponent=scrollId;
     if(!chosen.has(activeComponent))activeComponent=[...chosen].at(-1)||null;
     for(const input of $('ds-components').querySelectorAll('input')){input.checked=chosen.has(input.value);input.closest('label').classList.toggle('is-selected',input.checked);input.closest('[role=treeitem]').setAttribute('aria-selected',String(input.checked));}
@@ -127,12 +174,56 @@
   }
   function selectFromView(id,{additive=false}={}){
     if(blocked())return;
+    findingFocus=null;
     if(!id){if(!additive)chosen.clear();}
     else if(current?.device_ir?.components.some(c=>c.id===id)){
       if(additive){if(chosen.has(id))chosen.delete(id);else chosen.add(id);}else chosen=new Set([id]);
     }
     syncSelection(id);
   }
+  function updateFindingHighlight(){
+    $('ds-finding-location').hidden=!findingFocus;
+    if(!findingFocus)return;
+    const focus=findingFocus,version=viewer?.jointPreviewVersion;
+    if(version&&focus.version!==version){
+      focus.indices=new Set();focus.missing=[];focus.linked=false;
+      for(const target of focus.targets){
+        const located=viewer.locateMeshes(target);
+        for(const i of located.indices)focus.indices.add(i);
+        if(!located.indices.size)focus.missing.push(target.name);
+        else if(located.linked)focus.linked=true;
+      }
+      focus.version=version;
+    }
+    $('ds-finding-name').textContent=focus.label;
+    const message=!version?'正在读取三维模型…':focus.indices.size
+      ?(focus.linked?'青色显示经装配映射确认的关联零件。':'青色显示此检查对应的三维部件。')+
+        (focus.missing.length?' 仅在组件树定位：'+focus.missing.join('、')+'。':'')
+      :'此项当前没有可高亮的三维几何，已在左侧组件树定位。';
+    $('ds-finding-detail').textContent=message;
+  }
+  function findingButton(targets,label,key,caption){
+    const button=element('button',caption||'在场景中定位','device-finding-link');button.type='button';
+    button.dataset.findingLocate='true';
+    button.disabled=blocked()||!current?.scene_ready;
+    button.title=targets.map(target=>target.path||target.name).join(' / ');
+    button.onclick=()=>{
+      if(blocked()||!current?.scene_ready)return;
+      findingFocus={targets,label,key};chosen=new Set(targets.map(t=>t.component_id));visibilityMode='only';
+      $('ds-component-search').value='';filterComponents();
+      $('ds-results-dialog').close();syncSelection(targets[0].component_id);fitSelection();
+      $('ds-finding-return').focus({preventScroll:true});$('ds-finding-location').scrollIntoView({block:'nearest'});
+    };
+    return button;
+  }
+  function openFindingRow(key){
+    const row=[...$('ds-pane-checks').querySelectorAll('[data-finding-key]')].find(node=>node.dataset.findingKey===key);
+    if(row){row.closest('#ds-package-audit,#ds-resource-tools').open=true;row.open=true;row.querySelector('summary').focus();}
+  }
+  $('ds-finding-return').onclick=()=>{
+    tab('checks');$('ds-results-dialog').showModal();openFindingRow(findingFocus?.key);
+  };
+  $('ds-finding-clear').onclick=()=>{findingFocus=null;chosen.clear();syncSelection();fitSelection();};
   function treeNode(id){return [...$('ds-components').querySelectorAll('[role=treeitem]')].find(n=>n.dataset.nodeId===id);}
   function nodeControl(id){return treeNode(id)?.querySelector(':scope > .device-tree-row')?.querySelector('input,.device-tree-class,.device-tree-reference');}
   function componentReference(targetId,label,className='device-component-reference'){
@@ -157,10 +248,10 @@
         button.onclick=()=>{if(data.frame||data.interfaceId)interfaceChoices.set(data.targetId,data.frame?.id||data.interfaceId);selectFromView(data.targetId);};row.append(button);item.dataset.targetId=data.targetId||'';}
       else if(data.kind==='joint_class'){const button=element('button',name,'device-tree-class');button.type='button';button.onclick=()=>setExpanded(id,collapsed.has(id));row.append(button);}
       else{const label=element('label'),input=document.createElement('input');input.type='checkbox';input.value=id;input.checked=chosen.has(id);
-        input.onchange=()=>{if(input.checked)chosen.add(id);else chosen.delete(id);syncSelection(input.checked?id:null);};
+        input.onchange=()=>{findingFocus=null;if(input.checked)chosen.add(id);else chosen.delete(id);syncSelection(input.checked?id:null);};
         const text=element('span',undefined,'device-tree-caption');text.append(element('span',name),element('small',j?'运动副实例':c.type));text.title=name;text.onclick=e=>{e.preventDefault();selectFromView(id,{additive:e.ctrlKey||e.metaKey});};label.append(input,text);row.append(label);
         if(data.kind==='component'){const eye=element('button','◉','device-tree-eye');eye.type='button';eye.dataset.visibilityComponent=id;
-          eye.onclick=()=>{const branch=visibilitySelection([id],false),shown=visibleComponents===null||[...branch].some(k=>visibleComponents.has(k));visibleComponents=new Set(visibleComponents??current.device_ir.components.map(c=>c.id));for(const k of branch)shown?visibleComponents.delete(k):visibleComponents.add(k);visibilityMode='custom';syncVisibility();};row.append(eye);}}
+          eye.onclick=()=>{findingFocus=null;const branch=visibilitySelection([id],false),shown=visibleComponents===null||[...branch].some(k=>visibleComponents.has(k));visibleComponents=new Set(visibleComponents??current.device_ir.components.map(c=>c.id));for(const k of branch)shown?visibleComponents.delete(k):visibleComponents.add(k);visibilityMode='custom';syncSelection();};row.append(eye);}}
       item.append(row);
       if(children.length){item.setAttribute('aria-expanded',String(!collapsed.has(id)));toggle.setAttribute('aria-label',(collapsed.has(id)?'展开 ':'收起 ')+name);const list=element('ul');list.role='group';list.hidden=collapsed.has(id);for(const child of children)list.append(build(child));item.append(list);}
       return item;};
@@ -217,13 +308,26 @@
     $('ds-aml-status').textContent=file?(current?'待替换':'待生成'):current?'已加载':'未加载';
     $('ds-aml-choose').textContent=file?'重新选择':current?'替换 AML':'选择 AML';
     $('ds-aml-reset').hidden=!file;$('ds-aml-reset').textContent=current?'取消替换':'取消选择';
-    download.hidden=!current;
-    if(current){download.href=fileUrl('input.aml');download.download=current.name;}
+    const fromModel=current?.robotcell_input==='model'||!!current?.station_setup,asset=fromModel?'standard.aml':'input.aml';
+    download.hidden=!current||((current.robotcell||current.station_setup)&&!current.files.includes(asset));
+    if(current){download.href=fileUrl(asset);download.download=fromModel?asset:current.name;}
     else{download.removeAttribute('href');download.removeAttribute('download');}
   }
   function controls(){
     const busy=blocked(),ready=!!current?.scene_ready;
     $('ds-package-import').disabled=busy;
+    $('ds-robotcell-prepare').disabled=busy;
+    $('ds-station-prepare').disabled=busy;
+    $('ds-robotcell-local').disabled=busy||!current?.robotcell_setup?.can_verify||!!current?.station_setup?.multi_io;
+    $('ds-robotcell-live').disabled=busy||!current?.robotcell_setup?.can_verify||!!current?.station_setup?.multi_io||!$('ds-robotcell-confirm').checked;
+    const motion=current?.robotcell_setup?.motion;
+    const recheck=current?.station_setup?.can_recheck_motion;
+    const motionRun=$('ds-robotcell-motion-run');
+    motionRun.disabled=busy||!(recheck||current?.robotcell_setup?.can_verify&&motion?.configured)||!$('ds-robotcell-motion-request').value.trim();
+    motionRun.textContent=recheck?'重新审查工艺':'生成 PLCopen 并运行验证';
+    $('ds-motion-stop').hidden=motion?.status!=='running';
+    $('ds-motion-stop').disabled=working||current?.phase==='stopping';
+    $('ds-motion-replay').disabled=busy||!!motionPresentation?.playing;
     $('ds-tests-run').disabled=busy||!testSelection.size||![...testSelection].every(id=>current?.test_modules?.some(m=>m.id===id&&m.available));
     $('ds-tests-all').disabled=busy||!current?.test_modules?.some(m=>m.available);$('ds-tests-clear').disabled=busy||!testSelection.size;
     $('ds-test-replay').disabled=busy;
@@ -239,11 +343,12 @@
     $('ds-freeze').title=!current?.all_approved?'全部组件审批后可用':!current?.can_build?'当前组件复查未通过，请先修复':'通过整机行为检查后冻结';
     $('ds-stop').hidden=!current?.busy;$('ds-stop').disabled=working||current?.phase==='stopping';
     $('ds-tasks').disabled=working;$('ds-review-close').disabled=working;
-    $('ds-edit').disabled=busy||jointPanel.active||!viewer?.jointPreviewVersion||!$('ds-edit-request').value.trim();
+    $('ds-edit').disabled=busy||!!current?.robotcell||jointPanel.active||!viewer?.jointPreviewVersion||!$('ds-edit-request').value.trim();
     $('ds-clear-selection').disabled=busy||!chosen.size;if(viewer)viewer.selectionEnabled=!busy;
     for(const checkbox of $('ds-components').querySelectorAll('input'))checkbox.disabled=busy||checkbox.dataset.readonly==='true';
     for(const button of $('ds-properties-content').querySelectorAll('[data-ds-property-action]'))button.disabled=busy||button.dataset.available!=='true';
     for(const button of document.querySelectorAll('[data-component-target]'))button.disabled=busy||tree?.nodes.get(button.dataset.componentTarget)?.kind!=='component';
+    for(const button of $('ds-pane-checks').querySelectorAll('[data-finding-locate]'))button.disabled=busy||!current?.scene_ready;
     for(const input of $('ds-candidates').querySelectorAll('input'))input.disabled=busy||!current?.candidates.find(c=>c.type===input.value)?.can_approve;
     for(const button of $('ds-candidates').querySelectorAll('button'))button.disabled=working;
     const eligible=visibleCandidates().filter(c=>c.can_approve);
@@ -260,7 +365,7 @@
   function syncDialogScroll(){document.documentElement.classList.toggle('device-dialog-open',!!document.querySelector('dialog[open]'));}
   $('ds-settings-open').onclick=()=>$('ds-settings').showModal();
   $('ds-settings-close').onclick=()=>$('ds-settings').close();
-  for(const dialog of [$('ds-settings'),$('ds-results-dialog'),$('ds-review-dialog'),$('ds-history-dialog')]){dialog.addEventListener('close',syncDialogScroll);new MutationObserver(syncDialogScroll).observe(dialog,{attributes:true,attributeFilter:['open']});}
+  for(const dialog of [$('ds-settings'),$('ds-results-dialog'),$('ds-review-dialog'),$('ds-history-dialog'),$('ds-motion-code-dialog')]){dialog.addEventListener('close',syncDialogScroll);new MutationObserver(syncDialogScroll).observe(dialog,{attributes:true,attributeFilter:['open']});}
   async function loadListing(){
     const result=await api('/api/device-scenes'),key=JSON.stringify(result.tasks);
     historyRecords=result.tasks;historySelection=new Set([...historySelection].filter(id=>historyRecords.some(r=>r.id===id)));renderHistory();
@@ -297,28 +402,75 @@
   function schedule(){clearTimeout(timer);timer=null;if(current?.busy)timer=setTimeout(poll,1000);}
   async function poll(){
     if(!current||loading)return;loading=true;const id=current.id;
-    try{const result=await api('/api/device-scene/state?'+qs({task:id}));if(current?.id===id){const wasBusy=current.busy;render(result);if(wasBusy&&!result.busy)await loadListing();}}
+    const run=current.busy?current.robotcell_setup?.motion?.run:null;
+    try{
+      const result=await api('/api/device-scene/state?'+qs(run?{task:id,motion:run}:{task:id}));
+      if(current?.id!==id)return;
+      if(result.revision<current.revision){schedule();return;}
+      if(result.motion_update){
+        if(current.robotcell_setup?.motion?.run===result.motion_update.run){
+          Object.assign(current,{phase:result.phase,stage:result.stage,revision:result.revision});
+          Object.assign(current.robotcell_setup.motion,result.motion_update);
+          $('ds-stage').textContent=result.stage;
+          $('ds-status').textContent=phaseNames[result.phase]||'处理中';
+          error();
+          renderRobotCellMotion(current.robotcell_setup);
+          controls();
+        }
+        schedule();
+        return;
+      }
+      const wasBusy=current.busy;
+      render(result);
+      if(wasBusy&&!result.busy)await loadListing();
+    }
     catch(exc){error('读取场景进度失败：'+exc.message);timer=setTimeout(poll,2500);}
     finally{loading=false;}
   }
-  async function post(action,data={}){
+  async function post(action,data={},onAccepted){
     const version=sourceVersion;
+    let accepted=false;
     working=true;controls();error();
-    try{const result=await api('/api/device-scene/'+action,{task:current?.id,revision:current?.revision,...data});if(version!==sourceVersion)return false;render(result);if(action==='import-package'||action==='create')$('ds-settings').close();await loadListing();return true;}
-    catch(exc){error(exc.message);return false;}
+    try{
+      const result=await api('/api/device-scene/'+action,{task:current?.id,revision:current?.revision,...data});
+      if(version!==sourceVersion)return false;
+      accepted=true;onAccepted?.(result);render(result);
+      if(['import-package','create','prepare-robotcell','prepare-station'].includes(action))$('ds-settings').close();
+      await loadListing();return true;
+    }catch(exc){error(exc.message);if(accepted&&onAccepted){schedule();return true;}return false;}
     finally{working=false;controls();}
   }
   function render(record){
+    if(current?.id!==record?.id||current?.preview_revision!==record?.preview_revision)findingFocus=null;
     const changed=current?.id!==record?.id;if(changed){reviewSelection.clear();reviewContext=null;$('ds-results-dialog').close();$('ds-review-dialog').close();$('ds-review-search').value='';$('ds-review-filter').value='all';playing=false;replay=null;resultKey='';componentKey='';$('ds-aml').value='';$('ds-edit-request').value='';$('ds-replay-time').value=0;$('ds-replay-clock').textContent='0.00 s';$('ds-play').textContent='播放测试回放';}
-    if(changed){testSelection.clear();testModulesKey='';testReplayVersion++;$('ds-test-replay').value='';$('ds-test-signals').textContent='';}
+    if(changed){testSelection.clear();testModulesKey='';testReplayVersion++;$('ds-test-replay').value='';$('ds-test-signals').textContent='';$('ds-robotcell-confirm').checked=false;$('ds-package-audit').open=false;$('ds-resource-tools').open=false;}
     if(changed){visibilityMode='only';visibleComponents=null;visibilityModel='';$('ds-component-search').value='';if(viewer)viewer.reset();}
+    const previouslyReady=current?.scene_ready,previouslyRecheck=current?.station_setup?.can_recheck_motion;
     current=record;if(current)localStorage.setItem('device-scene-task',current.id);else localStorage.removeItem('device-scene-task');
+    if(changed){$('ds-robotcell-motion-request').value=current?.robotcell_setup?.motion?.request||'';$('ds-robotcell-motion').open=false;}
+    const motionRequest=current?.station_setup?.review?.motion_request||
+      (current?.station_setup?.can_recheck_motion?current.request:'');
+    const newlyReviewable=!previouslyRecheck&&current?.station_setup?.can_recheck_motion;
+    if((changed||!previouslyReady&&current?.scene_ready||newlyReviewable)&&typeof motionRequest==='string'&&!$('ds-robotcell-motion-request').value){
+      $('ds-robotcell-motion-request').value=motionRequest;
+    }
+    const autoRun=current?.station_setup?.run_motion&&current.phase==='moving_robotcell'&&current.robotcell_setup?.motion?.run;
+    if(autoRun&&stationSubmitted===current.id){
+      stationSubmitted=null;launchedMotion=current.id+':'+autoRun;findingFocus=null;visibilityMode='all';
+      $('ds-motion-observed').open=true;
+      $('ds-results-dialog').close();
+      requestAnimationFrame(()=>$('ds-motion-monitor').scrollIntoView({block:'start',behavior:'smooth'}));
+    }
     if(changed){const url=new URL(location.href);if(current)url.searchParams.set('scene_task',current.id);else url.searchParams.delete('scene_task');history.replaceState(null,'',url);}
     renderAmlSource();
     renderTestModules();
+    renderStationReview();
+    renderRobotCell();
+    renderAmlIO();
     $('ds-playback-card').hidden=!current?.scene_ready;
     const modelTreeReady=!!(current?.device_ir&&current?.scene_ready);
     $('ds-results').hidden=!current;$('ds-edit-card').hidden=!modelTreeReady;
+    $('ds-download-open').hidden=!(current?.files?.length||current?.source_bundle||current?.scene_ready);
     $('ds-visibility-toolbar').hidden=!modelTreeReady;
     $('ds-edit-card').parentElement?.classList.toggle('is-awaiting-model',!modelTreeReady);
     $('ds-pipeline').hidden=!current?.device_ir;
@@ -337,6 +489,16 @@
       $('ds-pipeline').textContent='AML → 资源引用解析 → DAE 组件导入 → MuJoCo 装配 → 数据对账';
       $('ds-preview-note').textContent='使用已导入的组件模型及声明的机械关系。IO、碰撞配置及待确认装配项详见检查结果，当前未冻结。';
     }
+    if(current.robotcell){
+      const review=current.robotcell_setup?.review?.status;
+      $('ds-status').textContent=current.busy?(phaseNames[current.phase]||'处理中'):review==='needs_clarification'?'工艺需求待澄清':review==='blocked'?'输入审查未通过':current.scene_ready?'RobotCell 装配完成':current.resource_preview_issue?.code==='no_geometry'?'AML 已解析 · 缺少三维资源':'RobotCell 装配未完成';
+      $('ds-pipeline').textContent=current.robotcell_input==='embedded'?'已有 IO 的 AML → 资源装配 → 组件 IO 检验':(current.robotcell_input==='model'?'DAE 关节模型':'原始 AML')+' → 标准 AML → MuJoCo 装配 → 组件 IO 检验';
+    }
+    if(current.station_setup){
+      $('ds-status').textContent=current.busy?(phaseNames[current.phase]||'处理中'):stationReviewStatus(current.station_setup.review)||'工位审查未完成';
+      $('ds-pipeline').hidden=false;
+      $('ds-pipeline').textContent=(current.station_setup.source_mode==='dae'?'DAE 设备模型':'已有 AML')+' → 工位布局审查 → MuJoCo 装配 → OPC UA 工艺验证';
+    }
     $('ds-preview-note').dataset.frozen=String(current.model_frozen);
     $('ds-stage').textContent=current.stage||'';
     if(current.error)error((layerNames[current.error.layer]||'设备场景')+'：'+current.error.message);else error();
@@ -344,13 +506,25 @@
     if(current.device_ir){for(const [value,label] of [[leafCount(current),'组件'],[current.device_ir.joints.length,'运动副'],[current.device_ir.io.length,'IO'],[current.candidates.filter(c=>c.approved).length+'/'+current.candidates.length,'组件审批']]){const span=element('span');span.append(element('strong',value),document.createTextNode(label));if(label==='组件')span.title='仅统计没有子组件的最小组件；复合组件和运动副不重复计数';metrics.append(span);}}
     if(current.resource_package&&current.device_ir){metrics.replaceChildren();for(const [value,label] of [[current.package_counts.components,'AML 组件'],[current.package_counts.imported_meshes,'网格资源'],[current.package_assembly.movable_joints,'可动关节'],[current.package_counts.connections,'安装连接']]){const span=element('span');span.append(element('strong',value),document.createTextNode(label));metrics.append(span);}}
     if(current.resource_package)$('ds-playback-card').hidden=true;
-    const showAssembly=current.scene_ready||current.busy||!!current.assembly_preview;
+    const showAssembly=current.scene_ready||current.busy&&(!current.station_setup||current.phase==='assembling_station'||!!current.assembly_preview);
     $('ds-viewer').hidden=!showAssembly;$('ds-empty').hidden=showAssembly;
     $('ds-empty').textContent=current.busy?'正在构建设备场景，可在下方查看进度':current.parse_only?'AML 已解析，请点击“生成设备场景”':'模型尚未生成，请查看组件检查或错误记录';
-    if(!current.busy&&current.resource_preview_issue){
+    if(!showAssembly&&viewer?.source)viewer.reset();
+    if(!showAssembly&&current.station_setup){
+      const review=current.station_setup.review;
+      $('ds-empty').textContent=current.busy?'正在核对工位来源与布局…':stationReviewStatus(review)||'工位审查未完成';
+      if(!current.busy){const button=element('button','查看工位审查');button.type='button';button.onclick=openStationReview;$('ds-empty').append(button);}
+    }else if(!current.busy&&current.resource_preview_issue){
       $('ds-empty').textContent=current.resource_preview_issue.message;
-      $('ds-package-path').closest('details').open=true;
+      const reopen=element('button','导入完整 AML 资源包');reopen.type='button';
+      reopen.onclick=()=>{const path=$('ds-package-path');path.closest('details').open=true;$('ds-settings').showModal();path.focus();};
+      $('ds-empty').append(reopen);
       $('ds-stage').textContent='未加载三维几何，尚无可显示的装配场景';
+    }else if(!showAssembly&&current.robotcell_setup?.review?.status==='needs_clarification'){
+      $('ds-empty').textContent='需确认模型或工艺信息后才能装配。';
+      const review=element('button','查看待确认信息');review.type='button';
+      review.onclick=()=>{tab('checks');$('ds-results-dialog').showModal();};
+      $('ds-empty').append(review);
     }
     if(showAssembly){
       if(!viewer){viewer=new SceneViewer($('ds-viewer'));viewer.camera=[120,-32,1.05,0,0];viewer.onSelect=selectFromView;viewer.litSelection=true;viewer.background=[.937,.953,.968,1];viewer.onDraw=vp=>jointPanel.drawLabels(vp);viewer.canvas.setAttribute('aria-label','设备三维场景：单击选中组件，Ctrl 或 Command 加单击多选，Escape 清空；拖动旋转，右键平移，滚轮缩放');}
@@ -358,14 +532,20 @@
       viewer.assemblyEnabled=true;viewer.frameRate=30;
       viewer.appearance.setComponents(current.device_ir?.components||[],!!current.resource_package);
       if(previewTask!==current.id){previewTask=current.id;viewer.camera=[120,-32,current.resource_package ? 2.2 : (current.geometry_only||current.device_ir?.joints.length>1?1.9:1.05),0,0];}
-      if(current.assembly_preview&&(current.busy||!current.scene_ready)){
+      if(current.busy&&current.assembly_preview){
         const id=current.id,preview=current.assembly_preview;
         viewer.load('/api/device-scene/assembly-view?'+qs({task:id,v:preview.token,revision:preview.revision})).then(()=>{
           if(current?.id===id){if(current.error){viewer.status.textContent=current.error.message;if(viewer.assembly)viewer.assembly.failed=true;viewer.host.dataset.assembling='false';}controls();}
         });
       }else if(current.scene_ready){
-      const id=current.id,previousVersion=viewer.jointPreviewVersion;viewer.active=false;viewer.load('/api/device-scene/view?'+qs({task:current.id,v:current.preview_revision})).then(()=>{
+      const id=current.id,previousVersion=viewer.jointPreviewVersion,source='/api/device-scene/view?'+qs({task:current.id,v:current.preview_revision});
+      const newGeometry=viewer.source!==source;viewer.active=false;viewer.load(source).then(()=>{
         if(current?.id!==id)return;
+        if(newGeometry&&viewer.source===source&&viewer.current){
+          viewer.motionBase={source,pose:viewer.current};
+          if(motionPresentation)motionPresentation.applied=null;
+          applyRobotCellMotionFrame(motionPresentation);
+        }
         $('ds-collision-control').hidden=!viewer.meshes.some(m=>m.collisionProxy);
         syncSelection();
         if(previousVersion!==viewer.jointPreviewVersion)fitSelection();
@@ -381,7 +561,7 @@
       if(modelTreeReady)renderTree();else{tree=null;chosen.clear();}
     }
     syncSelection();
-    const rkey=JSON.stringify([current.id,current.candidates,current.reports,current.files,current.pending,current.independent_io,current.model_frozen]);
+    const rkey=JSON.stringify([current.id,current.candidates,current.reports,current.files,current.pending,current.independent_io,current.model_frozen,current.robotcell_setup?.signals,current.robotcell_setup?.joint_bindings,current.missing_resources,current.source_bundle,current.scene_ready,current.busy]);
     if(rkey!==resultKey){resultKey=rkey;renderResults();}
     $('ds-logs').textContent=(current.logs||[]).map(row=>new Date(row.time*1000).toLocaleTimeString()+'  '+row.message).join('\n');
     if(changed){$('ds-tasks').value=current.id;$('ds-request').value=current.request;}
@@ -391,6 +571,328 @@
       const key=current.id+':'+current.model_xml_sha256;
       if(key!==publishedFrozenKey){publishedFrozenKey=key;localStorage.setItem('device-scene-last-frozen',current.id);window.dispatchEvent(new CustomEvent('device-scene-frozen',{detail:{task:current.id,model_xml_sha256:current.model_xml_sha256}}));}
     }
+  }
+  function openStationReview(){
+    tab('checks');$('ds-results-dialog').showModal();$('ds-station-review').scrollIntoView({block:'nearest'});
+  }
+  function renderStationReview(){
+    const station=current?.station_setup,section=$('ds-station-review'),result=$('ds-station-review-result'),actions=$('ds-station-review-actions');
+    section.hidden=!station;$('ds-station-review-open').hidden=!station;
+    const key=JSON.stringify([current?.id,current?.revision,current?.busy,station]);
+    if(section.dataset.key===key)return;
+    section.dataset.key=key;result.replaceChildren();actions.replaceChildren();
+    if(!station)return;
+    const {review,layout}=station;
+    const postBuild=review.stage==='post_build_review';
+    $('ds-station-review-open').textContent=postBuild?'查看工艺审查':'查看布局审查';
+    $('ds-station-review-title').textContent=postBuild?'装配与工艺审查':'工位布局与装配审查';
+    const status=current.busy?phaseNames[current.phase]||'处理中':stationReviewStatus(review)||'审查未完成';
+    result.append(element('p',[status,review.summary].filter(Boolean).join(' · ')));
+    const origins={agent_proposal:'Agent 提出的隔离仿真布局',source_aml:'采用 AML 声明的位姿与安装关系',supplied:'采用输入中指定的位姿与安装关系'};
+    if(station.layout_origin)result.append(element('p',origins[station.layout_origin]||station.layout_origin,'device-help'));
+    if(station.motion_notice)result.append(element('p',station.motion_notice,'device-help'));
+    for(const message of [...(review.questions||[]),...(review.errors||[])]){
+      result.append(element('p',typeof message==='string'?message:message.message||JSON.stringify(message),'device-help'));
+    }
+    const installation=review.tool_installations;
+    if(installation?.checks?.length){
+      const details=element('details'),items=element('ul');
+      const passed=installation.checks.filter(check=>check.passed).length;
+      details.append(element('summary',`末端随动与停放检查 ${passed}/${installation.checks.length} 项通过`),items);
+      for(const check of installation.checks){
+        const line=element('li');
+        line.append(componentReference(check.component_id,check.component),
+          ` · ${check.expected==='stationary'?'保持原位':'随安装轴运动'} · ${check.passed?'通过':'需核对'}`);
+        items.append(line);
+      }
+      result.append(details);
+    }
+    if(installation?.offsets_without_source_frame?.length){
+      const missing=element('ul');
+      for(const part of installation.offsets_without_source_frame){
+        const line=element('li');
+        line.append(componentReference(part.component_id,part.component),' · 缺少一侧安装坐标');
+        missing.append(line);
+      }
+      result.append(missing);
+    }
+    if(layout?.placements?.length){
+      if(layout.name)result.append(element('strong',layout.name));
+      const host=element('div',undefined,'device-aml-io-table');
+      const devices=new Map(station.devices.map(device=>[device.key,device]));
+      const name=key=>devices.get(key)?.name||key;
+      const bases={provided:'用户指定',inferred:'有依据推断',assumed:'仿真假设'};
+      table(host,['设备','父设备','位置（m）','转角（°）','布局依据'],layout.placements.map(row=>[
+        name(row.key),row.parent_key?name(row.parent_key):'工位坐标系',row.position_m,row.rotation_deg,[bases[row.source]||row.source,row.evidence].filter(Boolean).join(' · ')]));
+      result.append(host);
+    }
+    if(station.devices.length){
+      const source=element('details'),host=element('div',undefined,'device-aml-io-table');
+      source.append(element('summary','核对源设备的几何边界与关节'),host);
+      const xyz=(values=[])=>values.map(value=>Number(value).toFixed(3)).join(', ');
+      table(host,['设备','源文件','局部包围盒（m）','已识别关节'],station.devices.map(device=>[
+        device.name,device.file,`${xyz(device.bounds_m?.min)} ～ ${xyz(device.bounds_m?.max)}`,device.joint_count]));
+      result.append(source);
+    }
+    if(review.evidence&&(typeof review.evidence==='string'||Object.keys(review.evidence).length)){
+      const evidence=element('details');evidence.append(element('summary','源模型与装配证据'),element('pre',
+        typeof review.evidence==='string'?review.evidence:JSON.stringify(review.evidence,null,2)));result.append(evidence);
+    }
+    if(!current.busy&&review.status==='awaiting_layout_approval'&&station.layout_sha256){
+      const approve=element('button','确认当前布局并装配','primary');approve.type='button';
+      approve.onclick=async()=>{
+        approve.disabled=true;
+        const accepted=await post('confirm-station-layout',{confirmed:true,layout_sha256:station.layout_sha256},()=>{
+          $('ds-results-dialog').close();$('ds-stage').scrollIntoView({block:'nearest'});
+        });
+        if(!accepted){result.append(element('p',$('ds-error').textContent,'device-error'));approve.disabled=false;}
+      };
+      actions.append(approve);
+    }
+  }
+  function renderRobotCell(){
+    const setup=current?.robotcell_setup;
+    $('ds-robotcell-checks').hidden=!setup;
+    $('ds-robotcell-verify').hidden=!setup?.can_verify||!!current?.station_setup?.multi_io;
+    renderRobotCellMotion(setup);
+    const host=$('ds-robotcell-summary');host.replaceChildren();
+    if(!setup)return;
+    host.append(element('h3','RobotCell 工艺审查与组件 IO'));
+    const review=setup.review;
+    if(review.status){
+      const status={assembled:'标准 AML 已生成',needs_clarification:'等待工艺澄清',blocked:'审查未通过'}[review.status];
+      host.append(element('p',[status,review.review?.summary].filter(Boolean).join(' · ')));
+      for(const message of [...(review.errors||[]),...(review.questions||[])])host.append(element('p',message,'device-help'));
+    }
+    if(review.io_origin==='isolated_test_generated')host.append(element('p','AML 中的 IO 用于隔离位置测试。','device-help'));
+    if(review.status==='needs_clarification'&&review.candidates?.length){
+      const candidates=element('details');candidates.open=true;candidates.append(element('summary','可确认的组件与关节'));
+      for(const candidate of review.candidates){
+        const row=element('details');row.append(element('summary',candidate.name+' · '+candidate.joints.length+' 个已识别关节'));
+        row.append(element('p',candidate.component_id,'device-help'));
+        table(row,['源关节 ID','名称','类型','范围（°）'],candidate.joints.map(j=>[j.source_id,j.name,j.type,j.range_deg]));
+        const pick=element('button','填写此组件 ID');pick.type='button';
+        pick.onclick=()=>{
+          $('ds-robotcell-source-kind').value=current.robotcell_input==='model'?'model':'aml';
+          renderRobotCellSource();
+          $('ds-robotcell-path').value=current.robotcell_authoring_source||'';
+          $('ds-robotcell-request').value=current.request||'';
+          $('ds-robotcell-component').value=candidate.component_id;
+          $('ds-robotcell-joints').value='';
+          $('ds-robotcell-selection').open=true;
+          $('ds-robotcell-form').querySelector('details').open=true;
+          $('ds-results-dialog').close();$('ds-settings').showModal();$('ds-robotcell-component').focus();
+        };
+        row.append(pick);candidates.append(row);
+      }
+      host.append(candidates);
+    }
+    if(current.robotcell_input==='embedded')host.append(element('p','直接使用所选 AML 中已有的 IO 声明。'));
+    if(setup.binding.status)host.append(element('p',setup.binding.status==='bound'?'组件 IO 已绑定到实际 MuJoCo 关节':setup.binding.error||'组件 IO 绑定未通过'));
+    const verification=setup.verification;
+    if(verification.status==='not_run')return;
+    const mode=verification.mode==='openplc_modbus'?'专用 OpenPLC 双向 IO':'本地扫描替身';
+    const status={passed:'通过',failed:'失败',cancelled:'已停止'}[verification.status]||verification.status;
+    host.append(element('p',mode+' · '+status+(verification.cycles?' · '+verification.cycles+' 个采样周期':'')));
+    if(verification.error)host.append(element('p',verification.error,'device-error'));
+  }
+  function renderRobotCellMotion(setup){
+    const motion=setup?.motion,station=current?.station_setup;
+    const review=station?.review;
+    const awaitingReview=current?.scene_ready&&setup?.binding?.status==='bound'&&review?.stage==='post_build_review'&&
+      ['needs_clarification','blocked'].includes(review.status);
+    const visible=!!(motion&&(setup.can_verify||motion.status!=='not_run'||awaitingReview));
+    $('ds-robotcell-motion').hidden=!visible;
+    $('ds-robotcell-motion-open').hidden=!visible;
+    $('ds-motion-monitor').hidden=!visible;
+    $('ds-motion-observed').hidden=!visible;
+    syncRobotCellMotion(motion);
+    if(!visible)return;
+    const statuses={passed:'验证通过',generated:'PLCopen XML 已生成',failed:'验证失败',stopping:'正在停止 OPC UA 运动验证',cancelled:'已停止',interrupted:'运行已中断',stale:'AML 或场景已变化，请重新验证'};
+    const stages={binding:'关节绑定',planning:'工艺规划',generation:'代码生成',deployment:'编译与部署',exchange:'OPC UA 指令与反馈',complete:'验证完成'};
+    const parts=[motion.status==='not_run'?(motion.configured?'尚未运行':'工作台尚未配置专用 OPC UA 测试环境'):
+      motion.status==='running'?motion.stage||'正在运行':statuses[motion.status]||motion.status];
+    if(awaitingReview&&motion.status==='not_run'){
+      parts[0]='装配与 IO 绑定已通过';
+      parts.push(stationReviewStatus(review),station.can_recheck_motion?'可在此重新审查工艺':'请查看工艺审查');
+      if(station.can_recheck_motion&&station.run_motion)parts.push('工艺复核通过后自动接续运动验证');
+    }
+    if(motion.status==='failed'&&stages[motion.stage])parts.push(stages[motion.stage]);
+    if(motion.confirmed_feedback_scans)parts.push(`PLC 已核对 ${motion.confirmed_feedback_scans} 个反馈采样`);
+    if(motion.inactive_qpos_unchanged&&motion.bound_component_ids?.length>motion.component_ids?.length)parts.push('未选设备保持初始关节位置');
+    if(motion.error)parts.push(sceneText.errorMessage(motion.error));
+    for(const id of ['ds-motion-status','ds-robotcell-motion-status']){
+      const status=$(id),text=parts.join(' · ');
+      if(status.textContent!==text)status.textContent=text;
+      status.classList.toggle('device-error',motion.status==='failed');
+    }
+    const endpoint=[motion.endpoint,motion.namespace].filter(Boolean).join(' · ');
+    const checkpoints=$('ds-motion-checkpoints'),cartesian=motion.cartesian;
+    const measured=cartesian?.checkpoints||[],checkpointKey=JSON.stringify(measured);
+    checkpoints.hidden=!measured.length;
+    if(checkpoints.dataset.key!==checkpointKey){
+      checkpoints.dataset.key=checkpointKey;checkpoints.replaceChildren();
+      for(const step of measured){
+        const name=id=>cartesian.device_names[id]||id;
+        const text=step.kind==='touch'
+          ?step.devices.map(name).join(' → ')+' 法兰接触已确认 · 末端中心距离 '+(step.tcp_separation_m*1000).toFixed(2)+' mm'
+          :name(step.device)+' 末端平移已确认 · 工位 Δ(X, Y, Z) '+step.delta_m.map(m=>(m*1000).toFixed(2)).join(' / ')+' mm';
+        checkpoints.append(element('li',text+' · PLC 反馈序号 '+step.plc_feedback_sequence));
+      }
+    }
+    $('ds-motion-transport').textContent='PLC 目标 → OPC UA → MuJoCo → OPC UA → PLC 实收反馈'+(endpoint?' · '+endpoint:'');
+    $('ds-motion-replay').hidden=!motion.has_replay;
+    const xml=motion.files.find(path=>path.endsWith('/plc.xml')),download=$('ds-motion-code-download');
+    $('ds-motion-code-preview').disabled=!xml;
+    $('ds-motion-code-preview').title=xml?'查看本次生成的 PLCopen XML':'PLCopen XML 尚未生成';
+    download.hidden=!xml;
+    if(xml)download.href=fileUrl(xml);else download.removeAttribute('href');
+    const files=$('ds-robotcell-motion-files');
+    const fileKey=JSON.stringify([current.id,motion.files]);
+    if(files.dataset.key!==fileKey){
+      files.dataset.key=fileKey;files.replaceChildren();
+      for(const path of motion.files)if(path!==xml)link(files,motionFileNames[path.split('/').at(-1)],path);
+    }
+    if(!motionPresentation?.playing){
+      const live=['running','stopping'].includes(motion.status)?motionPresentation?.frame?.sample:null;
+      renderRobotCellMotionSample(setup,live||motion.sample);
+    }
+  }
+  function renderRobotCellMotionSample(setup,sample){
+    const host=$('ds-robotcell-motion-sample');
+    const key=JSON.stringify([current.id,setup.motion.run,sample?.t_s,sample?.plc_scan_sequence,sample?.plc_feedback_match]);
+    if(host.dataset.key===key)return;host.dataset.key=key;
+    host.replaceChildren();
+    if(!sample){host.append(element('p','等待 OPC UA 关节采样。','device-help'));return;}
+    const sent=sample.feedback_sequence,echo=sample.plc_echoed_sequence,matched=sample.plc_feedback_match;
+    const lag=Number.isInteger(sent)&&Number.isInteger(echo)&&echo>0?(sent-echo+32767)%32767:null;
+    const verdict=matched===true?'同序号计数一致':matched===false?'同序号计数不一致':'等待可对账的反馈序号';
+    const scan=sample.plc_scan_sequence;
+    const enables=Object.entries(sample.plc_enables||{}),echoes=sample.plc_echoed_sequences;
+    const targets=setup.signals.filter(point=>point.role==='target');
+    const multi=new Set(targets.map(point=>point.component_id)).size>1;
+    const names=new Map(current.device_ir?.components.map(component=>[component.id,component.name])||[]);
+    const deviceName=id=>names.get(id)||id;
+    const fields=[`MuJoCo ${sample.t_s.toFixed(2)} s`,`PLC 步序 ${sample.state}`];
+    if(Number.isInteger(scan))fields.push(`PLC 扫描 #${scan}`);
+    if(!enables.length&&Number.isInteger(sample.plc_enable))fields.push(`PLC 使能 ${sample.plc_enable}`);
+    fields.push(`仿真已发布 #${sent ?? '—'}`);
+    if(!echoes||echo)fields.push(`PLC 回响 #${echo||'—'}`);
+    fields.push(verdict);
+    if(lag>0&&matched!==null)fields.push(`回响落后 ${lag} 个反馈序号`);
+    host.append(element('p',fields.join(' · ')));
+    if(sample.transfer){
+      const holders={stock:'ST010 料位',input_gripper:'上料抓具',fixture:'ST030 定位夹具',output_gripper:'取件抓具'};
+      const part=sample.transfer;
+      const pose=part.position_m?.map(x=>(x*1000).toFixed(1)).join(', ');
+      host.append(element('p',`仿真工件 · ${holders[part.workpiece_holder]??part.workpiece_holder}${pose?' · XYZ '+pose+' mm':''}`));
+    }
+    if(enables.length)host.append(element('p',enables.map(([id,enable])=>`${deviceName(id)} 使能 ${enable} / 回响 #${echoes?.[id]||'—'}`).join(' · '),'device-help'));
+    const linear=targets.some(point=>Number.isFinite(point.mm_per_count));
+    host.append(element('p','当前位置取最新 MuJoCo 采样。对账两列使用同一个 PLC 回响序号。','device-help'));
+    const sourceKey=point=>JSON.stringify([point.component_id,point.source_file,point.source_id]);
+    const actuals=new Map(setup.signals.filter(point=>point.role==='actual').map(point=>[sourceKey(point),point]));
+    const value=(count,point)=>{
+      const scale=point?.mm_per_count??point?.deg_per_count;
+      const unit=point?.mm_per_count!==undefined?' mm':'°';
+      return Number.isFinite(count)&&Number.isFinite(scale)?`${(count*scale).toFixed(3)}${unit} / ${count}`:null;
+    };
+    const rows=targets.map(point=>{
+      const joint=setup.joint_bindings[point.name],actual=actuals.get(sourceKey(point));
+      const slide=point.mm_per_count!==undefined,componentEcho=echoes?.[point.component_id]??echo;
+      const qpos=(slide?sample.qpos_m:sample.qpos_rad)?.[point.name];
+      const position=Number.isFinite(qpos)?(qpos*(slide?1000:180/Math.PI)).toFixed(3)+(slide?' mm':'°'):null;
+      const device=multi?[deviceName(point.component_id)]:[];
+      return [...device,joint?.source_joint||point.source_id,`${point.name} / ${actual?.name||'—'}`,
+        value(sample.targets_counts?.[point.name],point),position,
+        value(sample.plc_feedback_reference?.[actual?.name],actual),componentEcho?value(sample.plc_observed_feedback?.[actual?.name],actual):null];
+    });
+    const unit=linear?'位置':'°';
+    table(host,[...(multi?['设备']:[]),'关节','目标 / 反馈信号',`PLC 目标（${unit} / 计数）`,linear?'MuJoCo 当前位置':'MuJoCo 当前角',`同序号仿真发回（${unit} / 计数）`,`同序号 PLC 实收（${unit} / 计数）`],rows);
+  }
+  function motionURL(run,replay=false,after=0){return '/api/device-scene/robotcell-motion-frame?'+qs({task:current.id,run,...(replay?{replay:1}:{after})});}
+  function syncRobotCellMotion(motion){
+    const key=motion?.run&&motion.status!=='stale'?current.id+':'+motion.run:null;
+    if(key!==(motionPresentation?.key??null)){
+      clearTimeout(motionTimer);motionTimer=null;
+      if(motionPresentation?.applied&&viewer?.motionBase?.source===viewer?.source){
+        viewer.previous=null;viewer.current=viewer.motionBase.pose;
+      }
+      motionPresentation=key?{key,run:motion.run,drawn:0,frame:null,indices:null,read:false,playing:false,applied:null,focus:key===launchedMotion}:null;
+    }
+    const present=motionPresentation;
+    if(!present)return;
+    if(motion.status==='running'||motion.status==='stopping'){
+      if(!motionTimer&&!present.read)motionTimer=setTimeout(()=>pollRobotCellMotion(present),0);
+    }else if(motion.has_replay&&launchedMotion===key&&!present.autoChecked&&!current.busy&&!$('ds-results-dialog').open){
+      present.autoChecked=true;
+      if(present.drawn<2)void playRobotCellMotion(present);
+    }
+  }
+  async function pollRobotCellMotion(present){
+    motionTimer=null;
+    if(motionPresentation!==present)return;
+    present.read=true;
+    try{
+      const payload=await api(motionURL(present.run,false,present.frame?.sequence));
+      if(motionPresentation!==present||payload.run!==present.run||!payload.frame||payload.frame.sequence===present.frame?.sequence)return;
+      present.frame=payload.frame;present.indices=payload.indices;
+      applyRobotCellMotionFrame(present);
+      if($('ds-motion-observed').open)renderRobotCellMotionSample(current.robotcell_setup,present.frame.sample);
+    }catch(exc){if(motionPresentation===present)$('ds-motion-status').textContent=sceneText.errorMessage(exc.message);}
+    finally{
+      present.read=false;
+      if(motionPresentation===present&&['running','stopping'].includes(current.robotcell_setup.motion.status))
+        motionTimer=setTimeout(()=>pollRobotCellMotion(present),present.indices?.link_bodies?40:100);
+    }
+  }
+  function applyRobotCellMotionFrame(present){
+    const base=viewer?.motionBase;
+    if(!present?.frame||present.applied===present.frame||!base||base.source!==viewer.source||viewer.assembly)return;
+    const {frame,indices}=present;
+    viewer.previous=present.applied?viewer.current:null;
+    viewer.current={...SceneViewer.robotCellMotionPose(base.pose,indices,frame),time:performance.now()};
+    if(present.focus&&indices.geoms.length){
+      viewer.fitVisible({top:80,bottom:45,meshIndices:new Set(indices.geoms)});
+      present.focus=false;
+    }
+    present.applied=frame;
+    if(!present.playing&&!$('ds-results-dialog').open&&!$('workflow-panel-3').hidden)present.drawn++;
+  }
+  async function playRobotCellMotion(present){
+    if(present!==motionPresentation||present.playing||!current.robotcell_setup.motion.has_replay)return;
+    present.playing=true;syncSelection();controls();
+    try{
+      const replay=await api(motionURL(present.run,true));
+      if(present!==motionPresentation||!replay.frames.length)return;
+      if(viewer?.assemblyPromise)await viewer.assemblyPromise;
+      if(present!==motionPresentation)return;
+      moveToRobotCellMonitor();
+      present.applied=null;present.indices=replay.indices;
+      const frames=replay.frames,start=performance.now(),first=frames[0].sample.t_s;
+      let index=0,lastReadout=0;
+      await new Promise(resolve=>{
+        const tick=now=>{
+          if(present!==motionPresentation){resolve();return;}
+          while(index+1<frames.length&&frames[index+1].sample.t_s-first<=(now-start)/1000)index++;
+          present.frame=frames[index];applyRobotCellMotionFrame(present);
+          if(index+1===frames.length||($('ds-motion-observed').open&&now-lastReadout>=100)){
+            lastReadout=now;renderRobotCellMotionSample(current.robotcell_setup,present.frame.sample);
+          }
+          if(index+1<frames.length)requestAnimationFrame(tick);else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+    }catch(exc){if(present===motionPresentation)$('ds-motion-status').textContent=sceneText.errorMessage(exc.message);}
+    finally{present.playing=false;controls();}
+  }
+  function moveToRobotCellMonitor(){
+    $('ds-results-dialog').close();
+    if(motionPresentation&&!motionPresentation.applied){
+      findingFocus=null;visibilityMode='all';syncSelection();
+      motionPresentation.focus=true;
+    }
+    requestAnimationFrame(()=>$('ds-motion-monitor').scrollIntoView({block:'start',behavior:'smooth'}));
   }
   function renderTestModules(){
     const fixed=current?.test_plan?.generator==='fixed_model_io/1';
@@ -443,7 +945,16 @@
     document.querySelector('[data-ds-open="library"]').textContent='人工审批'+(pending?' · 待处理 '+pending:' · '+(current.all_approved?'已完成':'暂无候选'));
     const checked=current.reports.behavior;
     document.querySelector('[data-ds-open="checks"]').textContent='检查结果'+(checked?' · '+checked.checks.filter(c=>c.passed).length+'/'+checked.checks.length:'');
-    const host=$('ds-checks');host.replaceChildren();
+    const checks=$('ds-checks'),audit=$('ds-package-audit-content');checks.replaceChildren();audit.replaceChildren();
+    const resource=current.resource_package,host=resource?audit:checks;
+    $('ds-package-audit').hidden=!resource;
+    $('ds-package-audit-title').textContent='装配与核查明细'+(current.pending?.length?' · '+current.pending.length+' 类待确认项':'');
+    const missingHost=$('ds-missing-resources');missingHost.replaceChildren();missingHost.hidden=!resource||!current.missing_resources?.length;
+    if(!missingHost.hidden){
+      const files=element('ul',undefined,'device-missing-files');
+      for(const file of current.missing_resources){const row=element('li');row.append(element('code',file.path));if(file.references>1)row.append(document.createTextNode(' · '+file.references+' 处引用'));files.append(row);}
+      missingHost.append(element('h3','缺少引用文件 · '+current.missing_resources.length),files);
+    }
     const behavior=current.reports.behavior,assembly=current.reports.assembly;
     const fixed=current.test_plan?.generator==='fixed_model_io/1';
     $('ds-check-summary').replaceChildren(element('p',current.model_frozen?'设备模型已冻结；PLC 验收尚未运行。':current.geometry_only?'仅完成初始几何与装配检查，未执行整机动态检查。请在人工审批中查看并解决组件问题。':behavior?.status==='passed'?'独立设备检查通过；PLC 验收尚未运行。':'独立设备检查与 PLC 验收分别记录。','device-help'));
@@ -453,16 +964,36 @@
         const row=element('section',undefined,'device-io-status');row.dataset.status=io.status;
         row.append(element('h3','独立 IO 绑定 · '+({bound:'已绑定',configured:'配置已匹配',mismatch:'绑定需修复',not_applicable:'未覆盖当前场景',unavailable:'配置不可用'}[io.status]||'待确认')));
         for(const c of io.components||[])row.append(element('p',c.name+' · '+c.joint_count+' 个关节 · '+c.variable_count+' 个 PLC 变量'));
-        row.append(element('p',io.message),element('p','当前连接状态未在此检查；组件 IO 绑定不代表整场景验收通过。','device-help'));host.append(row);
+        row.append(element('p',io.message),element('p',current.robotcell?'组件 IO 的连接与结果见上方检验记录。':'当前连接状态未在此检查；组件 IO 绑定不代表整场景验收通过。','device-help'));host.append(row);
       }
       host.append(element('h3','场景待确认项'),element('p','数量按各类问题分别统计，同一组件或连接可能重复出现。','device-help'));
       for(const pending of current.pending||[]){
         const row=element('details',undefined,'device-pending-row');row.dataset.code=pending.code;
+        const key='check:'+pending.code;row.dataset.findingKey=key;
         row.append(element('summary',(pending.title||pending.code)+(pending.count!==undefined?' · '+pending.count+' 项':'')));
-        row.append(element('p',pending.message||'请查看原始记录。'),element('p','处理要求：'+(pending.action||'核对来源与缺项。')));
+        row.append(element('p',pending.message||'请查看原始记录。'),element('p',pending.action||'核对来源与缺项。'));
         if(pending.affected_examples?.length){
-          row.append(element('p','涉及对象示例：','device-help'));const list=element('ul');
-          for(const item of pending.affected_examples){const entry=element('li',item.path||item.name);if(item.detail)entry.append(element('p',item.detail,'device-help'));list.append(entry);}row.append(list);
+          const all=pending.affected_examples.length===pending.count;
+          row.append(element('p',all?'涉及对象':'涉及对象示例','device-help'));
+          const list=element('ul',undefined,'device-finding-list');
+          for(const item of pending.affected_examples){
+            const entry=element('li',item.path||item.name),targets=item.locations||[];
+            if(item.detail&&pending.code!=='needs_classification')entry.append(element('p',item.detail,'device-help'));
+            if(targets.length){
+              const actions=element('div',undefined,'device-finding-actions');
+              if(current.scene_ready){
+                for(const t of targets)actions.append(findingButton([t],item.name===t.name?t.name:item.name+' · '+t.name,key,
+                  targets.length===1?'在场景中定位':'定位 '+t.name));
+              }else actions.append(element('span','当前未加载三维模型，可按名称和路径在 AML 中核对。','device-help'));
+              if(pending.code==='needs_classification'&&targets.length===1){
+                const purpose=element('button','选择用途','device-finding-link');purpose.type='button';
+                purpose.onclick=()=>openFindingRow('resource:'+targets[0].component_id);actions.append(purpose);
+              }
+              entry.append(actions);
+            }
+            list.append(entry);
+          }
+          row.append(list);
         }
         const raw=element('details',undefined,'device-pending-raw');raw.append(element('summary','查看原始记录'),element('pre',JSON.stringify(pending.raw||pending,null,2)));row.append(raw);host.append(row);
       }
@@ -474,14 +1005,31 @@
     }
     const facts=$('ds-facts');facts.replaceChildren();const ir=current.device_ir;
     if(ir){facts.append(element('p','最小组件 '+leafCount(current)+' · 运动副 '+ir.joints.length+' · 安装连接 '+(ir.assemblies||[]).length+'。IO 名称、方向、类型和地址来自 AML。','device-help'));table(facts,['IO 名称','方向','类型','地址','物理量','写入者'],ir.io.map(p=>[p.name,sceneText.direction(p.dir),p.type,p.address,p.quantity,sceneText.writer(p.writer)]));}
-    $('ds-files').replaceChildren();
-    if(current.scene_ready){const bundle=element('a','完整模型包（含网格）');bundle.href='/device-scene-bundle?'+qs({task:current.id});bundle.download='';$('ds-files').append(bundle);}
-    for(const path of current.files)link($('ds-files'),fileNames[path.split('/').at(-1)]||path,path);
+    const downloads=$('ds-files');downloads.replaceChildren();
+    for(const [path,label] of [['standard.aml','标准 AML（内嵌 IO）'],['io_list.json','IO 清单（JSON）']]){
+      if(current.files.includes(path))link(downloads,label,path);
+    }
+    for(const [available,kind,label] of [[current.source_bundle,'source','AML 装配源包（含已解析依赖）'],[current.scene_ready&&!current.busy,'model','MuJoCo 模型包（含网格）']]){
+      if(!available)continue;
+      const bundle=element('a',label);bundle.href='/device-scene-bundle?'+qs({task:current.id,kind});bundle.download='';downloads.append(bundle);
+    }
+    for(const path of current.files){
+      if(path==='standard.aml'||path==='io_list.json')continue;
+      const names=path.startsWith('robotcell_motion/')?motionFileNames:fileNames;link(downloads,names[path.split('/').at(-1)]||path,path);
+    }
     $('ds-boundary').textContent=current.model_frozen?'设备模型已冻结，PLC 验收尚未执行。':current.geometry_only?'候选几何已生成；行为问题尚未解决，当前不能审批冻结或连接 PLC。':'候选模型可预览和独立检查；全部组件审批、整机行为检查通过后才能冻结。';
     if(fixed)$('ds-boundary').textContent=current.model_frozen?'结构与 IO 校验通过，模型已冻结；未执行额外整机功能测试。':'隔离模型完成结构和双向 IO 校验、组件审批后才能冻结导入。';
     if(current.resource_package){
-      $('ds-check-summary').replaceChildren(element('p','导入检查与组件独立 IO 绑定分别记录；整场景尚未完成验收。安装接口未声明容差时不判定通过。','device-help'));
-      facts.replaceChildren(element('p','AML 组件、接口、源属性和资源去向保存在下方 package_manifest 与 data_destinations 报告中。PLCopen 行为保留，不自动执行。','device-help'));
+      const model=current.package_assembly;
+      const compile=model.compiled?(model.actual_geoms>0?'MuJoCo 装配已生成':'MuJoCo 装配缺少几何'):'MuJoCo 装配未完成';
+      const structure=model.structural_checks_passed&&model.actual_geoms>0?'结构映射已核对':null;
+      const assets=current.missing_resources?.length?'缺少 '+current.missing_resources.length+' 个引用文件':model.compiled?'未发现缺失的 AML 引用文件':null;
+      $('ds-check-summary').replaceChildren(element('p',[compile,structure,assets].filter(Boolean).join(' · '),'device-help'));
+      if(current.robotcell_setup?.signals.length){
+        const io=element('section',undefined,'device-aml-io-table');amlIOTable(io,current.robotcell_setup);facts.replaceChildren(element('h3','AML IO 与实际关节'),io);
+      }else{
+        facts.replaceChildren(element('p','AML 组件、接口、源属性和资源去向保存在产物与记录。','device-help'));
+      }
       const joints=(current.package_assembly.joint_records||[]).filter(j=>!j.locked);
       const jointDetails=element('details');jointDetails.append(element('summary','查看导入的 '+joints.length+' 个可动关节'));
       table(jointDetails,['名称','类型','范围（m / rad）','初值','源文件'],joints.map(j=>[j.name,j.type,j.range,j.initial,j.source_file]));facts.append(jointDetails);
@@ -489,16 +1037,29 @@
     }
   }
   function renderResourceResolution(){
-    const host=$('ds-resource-resolution');host.hidden=!current?.resource_package;host.replaceChildren();
-    if(!current?.resource_package)return;
-    const rows=current.resource_resolution||[],missing=rows.filter(r=>r.options.length);
-    host.append(element('h3','组件资源补全 · '+missing.length+' 项待处理'),element('p','已有资源直接装配。缺模型由你逐项选择导入或临时生成；临时模型仅用于本次任务，新任务不会自动复用。','device-help'));
-    const statuses={resolved:'已有几何',structural:'结构节点',missing_geometry:'缺少三维模型',needs_classification:'需确认用途'};
-    for(const item of rows.filter(r=>r.options.length||['temporary','import','library'].includes(r.source))){
+    const host=$('ds-resource-resolution'),tools=$('ds-resource-tools');host.replaceChildren();
+    const rows=(current?.resource_resolution||[]).filter(r=>r.options.length||['temporary','import','library'].includes(r.source));
+    tools.hidden=!current?.resource_package||!rows.length;
+    if(tools.hidden)return;
+    const missing=rows.filter(r=>r.options.length);
+    $('ds-resource-tools-title').textContent='组件资源补全'+(missing.length?' · '+missing.length+' 项待处理':'');
+    host.append(element('p','确认实际零件后可以补充三维模型。分组、坐标或参考位置可以保留为结构节点。','device-help'));
+    const statuses={resolved:'已有几何',structural:'结构节点',missing_geometry:'缺少三维模型',needs_classification:'待选实体或参考结构'};
+    const components=new Map((current.device_ir?.components||[]).map(c=>[c.id,c]));
+    for(const item of rows){
       const row=element('details'),summary=element('summary',item.name+' · '+statuses[item.status]);row.append(summary);
-      row.append(element('p','关键尺寸（m）：'+JSON.stringify(item.dimensions_m)+'；'+item.simplifications,'device-help'));
+      const key='resource:'+item.component_id;row.dataset.findingKey=key;
+      const path=components.get(item.component_id)?.source?.locator;
+      if(path)row.append(element('p',path,'device-help'));
+      if(current.scene_ready)row.append(findingButton([{component_id:item.component_id,name:item.name,path}],item.name,key));
+      if(item.status==='needs_classification'){
+        row.append(element('p','请按实际设备确认此项的用途。实体零件需要补模型，分组或参考位置只需保留层级和连接。'));
+        if(item.representation_empty)row.append(element('p','已读取关联文件，里面没有可显示的网格。','device-help'));
+      }
+      if(item.dimensions_m)row.append(element('p','关键尺寸 '+item.dimensions_m.join(' × ')+' m','device-help'));
+      if(item.status==='missing_geometry'&&item.simplifications)row.append(element('p',item.simplifications,'device-help'));
       const button=(label,action,extra=()=>({}))=>{const b=element('button',label);b.type='button';b.disabled=blocked();b.onclick=()=>{if(!blocked())post('resolve-resource',{component_id:item.component_id,action,...extra()});};return b;};
-      if(item.status==='needs_classification')row.append(button('作为实体组件补充模型','physical'),button('确认为纯结构节点','structural'));
+      if(item.status==='needs_classification')row.append(button('作为实体补模型','physical'),button('保留为结构或参考节点','structural'));
       if(item.status==='missing_geometry'){
         const field=(label,node)=>{const wrap=element('label',label);wrap.append(node);row.append(wrap);return node;};
         const path=field('补充模型路径（DAE / 三角化 OBJ）',element('input'));path.type='text';
@@ -624,9 +1185,115 @@
   };
   $('ds-package-import').onclick=async()=>{
     const path=$('ds-package-path').value.trim();if(!path){error('请输入后端主机上的 AML 完整路径');return;}
-    await post('import-package',{path});
+    const aliasText=$('ds-package-aliases').value.trim();let aliases;
+    try{aliases=aliasText?JSON.parse(aliasText):{};}
+    catch(exc){error('资源路径修正 JSON 无法解析：'+exc.message);return;}
+    await post('import-package',{path,aliases});
   };
-  $('ds-new').onclick=()=>{sourceVersion++;clearTimeout(timer);playing=false;replay=null;chosen.clear();$('ds-create-form').reset();localStorage.removeItem('device-scene-task');render(null);publishSource(null);$('ds-tasks').value='';$('ds-settings').showModal();};
+  function renderStationSource(){
+    const aml=$('ds-station-source-mode').value==='aml';
+    $('ds-station-dae-fields').hidden=aml;$('ds-station-aml-fields').hidden=!aml;
+    $('ds-station-dae-paths').required=!aml;$('ds-station-aml-path').required=aml;
+  }
+  $('ds-station-source-mode').onchange=renderStationSource;
+  $('ds-station-review-open').onclick=openStationReview;
+  $('ds-station-form').onsubmit=async event=>{
+    event.preventDefault();if(blocked())return;
+    const request=$('ds-station-request').value.trim(),aml=$('ds-station-source-mode').value==='aml';
+    const paths=$('ds-station-dae-paths').value.split(/\r?\n/).map(path=>path.trim()).filter(Boolean);
+    const file=aml?$('ds-station-io').files[0]:null;
+    if(!request){error('请填写工位布局与工艺要求');return;}
+    if(!aml&&paths.length<2){error('请填写至少两份 DAE 完整路径');return;}
+    if(file&&(!file.size||file.size>512*1024)){error('请选择非空且不超过512 KiB的人工 IO JSON');return;}
+    let io;
+    try{if(file)io={name:file.name,text:await file.text()};}
+    catch(exc){error('无法读取人工 IO 地址表：'+exc.message);return;}
+    if(blocked())return;
+    const source=aml?{aml_path:$('ds-station-aml-path').value.trim()}:{dae_paths:paths};
+    const run_motion=$('ds-station-run-motion').checked,require_layout_approval=$('ds-station-confirm-layout').checked;
+    chosen.clear();await post('prepare-station',{...source,request,io,run_motion,require_layout_approval},result=>{
+      stationSubmitted=run_motion?result.id:null;$('ds-settings').close();
+    });
+  };
+  function renderRobotCellSource(){
+    const dae=$('ds-robotcell-source-kind').value==='model';
+    $('ds-robotcell-path-label').textContent=dae?'DAE 完整路径':'原始 AML 完整路径';
+    $('ds-robotcell-path').placeholder=dae?'D:/项目/机器人/robot.dae':'D:/项目/RobotCell/AmlDocument.aml';
+    $('ds-robotcell-source-hint').textContent=dae?'填写后端主机上的 .dae 完整路径，保留外部 DAE 引用的相对目录。文件须含连杆与几何、旋转关节的轴向、限位及初始角度。纯网格需要先从 CAD 导出运动学。':'填写后端主机上的 AML 完整路径，保留引用的 DAE、XSD 和行为文件的相对目录。';
+  }
+  $('ds-robotcell-source-kind').onchange=renderRobotCellSource;
+  $('ds-robotcell-form').onsubmit=async event=>{
+    event.preventDefault();if(blocked())return;
+    const path=$('ds-robotcell-path').value.trim(),request=$('ds-robotcell-request').value.trim();
+    const file=$('ds-robotcell-io').files[0],aliasText=$('ds-robotcell-aliases').value.trim();
+    const dae=$('ds-robotcell-source-kind').value==='model';
+    if(!path){error('请输入'+(dae?'DAE':'AML')+'文件完整路径');return;}
+    if(file&&(!file.size||file.size>512*1024)){error('请选择非空且不超过512 KiB的人工 IO JSON');return;}
+    const component_id=$('ds-robotcell-component').value.trim();
+    const joint_ids=$('ds-robotcell-joints').value.split(/\r?\n/).map(id=>id.trim()).filter(Boolean);
+    let aliases,io;
+    try{aliases=aliasText?JSON.parse(aliasText):{};if(file)io={name:file.name,text:await file.text()};}
+    catch(exc){error('无法读取 IO 文件或资源路径修正：'+exc.message);return;}
+    if(blocked())return;
+    const source=dae?{model_path:path}:{path};
+    chosen.clear();await post('prepare-robotcell',{...source,request,io,aliases,
+      component_id:component_id||undefined,joint_ids:joint_ids.length?joint_ids:undefined});
+  };
+  function verifyRobotCell(offline){
+    if(blocked())return;
+    const settings={cycle_hz:Number($('ds-robotcell-hz').value),command_timeout_s:Number($('ds-robotcell-timeout').value),max_speed_deg_s:Number($('ds-robotcell-speed').value)};
+    if(!offline)Object.assign(settings,{web_url:$('ds-robotcell-web').value.trim(),host:$('ds-robotcell-host').value.trim(),port:Number($('ds-robotcell-port').value)});
+    return post('verify-robotcell',{settings,offline,confirmed:$('ds-robotcell-confirm').checked});
+  }
+  $('ds-robotcell-confirm').onchange=controls;
+  $('ds-robotcell-local').onclick=()=>verifyRobotCell(true);
+  $('ds-robotcell-live').onclick=()=>verifyRobotCell(false);
+  $('ds-robotcell-motion-open').onclick=()=>{
+    tab('checks');$('ds-results-dialog').showModal();
+    const details=$('ds-robotcell-motion');details.open=true;details.scrollIntoView({block:'nearest'});
+  };
+  $('ds-robotcell-motion-request').oninput=controls;
+  $('ds-robotcell-motion-form').onsubmit=async event=>{
+    event.preventDefault();
+    const request=$('ds-robotcell-motion-request').value.trim();
+    if(current?.station_setup?.can_recheck_motion){
+      const accepted=await post('recheck-station-motion',{request},result=>{
+        stationSubmitted=result.station_setup?.run_motion?result.id:null;
+      });
+      if(!accepted){
+        const status=$('ds-robotcell-motion-status');status.textContent=$('ds-error').textContent;status.classList.add('device-error');
+      }
+      return;
+    }
+    const accepted=await post('robotcell-motion',{request},result=>{
+      launchedMotion=result.id+':'+result.robotcell_setup.motion.run;
+      findingFocus=null;visibilityMode='all';
+      $('ds-motion-observed').open=true;
+      $('ds-results-dialog').close();
+      requestAnimationFrame(()=>$('ds-motion-monitor').scrollIntoView({block:'start',behavior:'smooth'}));
+    });
+    if(!accepted){
+      const status=$('ds-robotcell-motion-status');status.textContent=$('ds-error').textContent;status.classList.add('device-error');
+    }
+  };
+  $('ds-motion-monitor-open').onclick=moveToRobotCellMonitor;
+  $('ds-motion-stop').onclick=()=>post('stop');
+  $('ds-motion-replay').onclick=()=>playRobotCellMotion(motionPresentation);
+  $('ds-motion-code-close').onclick=()=>$('ds-motion-code-dialog').close();
+  $('ds-motion-code-preview').onclick=async()=>{
+    const download=$('ds-motion-code-download');
+    if(download.hidden)return;
+    const url=download.href,dialog=$('ds-motion-code-dialog'),code=$('ds-motion-code');
+    dialog.dataset.source=url;$('ds-motion-code-dialog-download').href=url;
+    code.textContent='正在读取本次生成的 XML…';dialog.showModal();
+    try{
+      const response=await fetch(url);
+      if(!response.ok)throw Error('无法读取本次生成的 PLCopen XML');
+      const xml=await response.text();
+      if(dialog.dataset.source===url)code.textContent=xml;
+    }catch(exc){if(dialog.dataset.source===url)code.textContent=exc.message;}
+  };
+  $('ds-new').onclick=()=>{sourceVersion++;clearTimeout(timer);playing=false;replay=null;chosen.clear();$('ds-station-form').reset();renderStationSource();$('ds-create-form').reset();$('ds-robotcell-form').reset();renderRobotCellSource();localStorage.removeItem('device-scene-task');render(null);publishSource(null);$('ds-tasks').value='';$('ds-settings').showModal();};
   $('ds-tasks').onchange=()=>{if($('ds-tasks').value)selectTask($('ds-tasks').value).catch(exc=>error(exc.message));};
   for(const action of ['build','check','freeze','revalidate'])$('ds-'+action).onclick=()=>{playing=false;replay=null;return post('operate',{action});};
   $('ds-tests-all').onclick=()=>{testSelection=new Set((current?.test_modules||[]).filter(m=>m.available).map(m=>m.id));for(const input of $('ds-test-modules').querySelectorAll('input'))input.checked=testSelection.has(input.value);controls();};
@@ -651,7 +1318,7 @@
   $('ds-test-replay').onchange=async()=>{playing=false;replay=null;testReplayVersion++;$('ds-replay-time').value=0;$('ds-play').textContent='播放测试回放';try{await loadReplay();applyFrame(0);}catch(exc){error(exc.message);}};
   $('ds-stop').onclick=()=>post('stop');
   $('ds-edit-request').oninput=controls;
-  $('ds-clear-selection').onclick=()=>{if(blocked())return;chosen.clear();syncSelection();};
+  $('ds-clear-selection').onclick=()=>{if(blocked())return;findingFocus=null;chosen.clear();syncSelection();};
   for(const button of document.querySelectorAll('[data-ds-visibility]'))button.onclick=()=>changeVisibility(button.dataset.dsVisibility);
   $('ds-component-search').oninput=filterComponents;
   $('ds-linked-visibility').onchange=()=>{syncVisibility();fitSelection();};

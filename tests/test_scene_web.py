@@ -19,11 +19,12 @@ from agent.scene_agent.device_ir import apply_patch, facts_digest
 
 
 def wait(manager,ident):
-    deadline=time.monotonic()+30
+    # The legacy lifecycle fixture builds a real model and runs all behavior checks.
+    deadline=time.monotonic()+120
     while time.monotonic()<deadline:
         result=manager.state(ident)
         if not result['busy']:return result
-        time.sleep(.02)
+        time.sleep(.1)
     raise AssertionError('Scene job did not finish')
 
 
@@ -49,11 +50,13 @@ def fixture_input(**extra):
 @pytest.fixture(scope='module')
 def scene(tmp_path_factory):
     manager=fixture_manager(tmp_path_factory.mktemp('scene_frontend_test_only'))
-    result=manager.create(fixture_input())
-    state=wait(manager,result['id'])
-    assert state['error'] is None,state['error']
-    yield manager,state['id']
-    manager.close()
+    try:
+        result=manager.create(fixture_input())
+        state=wait(manager,result['id'])
+        assert state['error'] is None,state['error']
+        yield manager,state['id']
+    finally:
+        manager.close()
 
 
 def test_reference_page_uses_new_scene_and_retains_aml_io(scene):
@@ -247,9 +250,18 @@ def test_frontend_routes_and_csrf(tmp_path,monkeypatch):
     try:
         config=client.get(url+'/api/config').json()
         page=client.get(url+'/');assert 'id="workflow-panel-3"' in page.text and 'device_scene.js' in page.text
+        assert 'id="ds-robotcell-motion-form"' in page.text
+        assert 'id="ds-station-form"' in page.text and 'id="ds-station-review"' in page.text
         for path in ('/device_scene.js','/device_scene_i18n.js','/device_scene.css','/device_tree.js','/api/device-scenes'):
             assert client.get(url+path).status_code==200
         assert client.post(url+'/api/device-scene/create',json={'example':True}).status_code==403
+        assert client.post(url+'/api/device-scene/robotcell-motion',json={}).status_code==403
+        for action,expected in [('prepare-station','DAE'),('confirm-station-layout','核对')]:
+            assert client.post(url+'/api/device-scene/'+action,json={}).status_code==403
+            response=client.post(url+'/api/device-scene/'+action,headers={'X-Agent-Token':config['token']},json={})
+            assert response.status_code==400 and expected in response.json()['error']
+        response=client.post(url+'/api/device-scene/robotcell-motion',headers={'X-Agent-Token':config['token']},json={})
+        assert response.status_code==400 and '运动要求' in response.json()['error']
         response=client.post(url+'/api/device-scene/create',headers={'X-Agent-Token':config['token']},json={})
         assert response.status_code==400
         assert client.get(url+'/device-scene-file?task=../&path=input.aml').status_code==404
