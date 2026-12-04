@@ -9,7 +9,9 @@ import xml.etree.ElementTree as ET
 from ..requirement import RequirementUnderstander, extract_json
 from .common import SceneError, digest, write_json
 from .plc_test import harness
-from .robotcell_io import harness_ir, mapping_groups
+from .robotcell_io import harness_ir, mapping_groups, position_scale, position_speed, position_unit
+
+IDENTITY_WORDS = 16
 
 SYSTEM = '''Translate the user's explicitly named device motion into a bounded PLC motion plan.
 Only explicitly named devices and verified IO capabilities are controllable. Return JSON only:
@@ -21,11 +23,12 @@ Every listed device must have at least one target in the plan. For a named devic
 use an unchanged target. Each joint's component_id identifies its device. Global variable names identify axes.
 mode is absolute or relative; relative is relative to the preceding step (first: current position).
 All unmentioned joints hold position. Steps run sequentially; targets in a step run together.
-duration_s is movement duration (0.1..120); respect supplied max_speed_deg_s, including repeats.
+For an axis with mm_per_count use value_mm instead of value_deg. Do not mix units on an axis.
+duration_s is movement duration (0.1..120); respect max_speed_deg_s or max_speed_mm_s as applicable.
 hold_s is a dwell after ALL commanded joints have reached target (0..120). repeat is 1..20;
-at most 64 expanded steps, total nominal time <=600 seconds. Degrees only for these hinge IOs.
+at most 64 expanded steps, total nominal time <=600 seconds.
 Use joint source identifiers and displayed joint IDs to resolve axes; never assume array indices.
-For returning to the starting pose use explicit absolute values from supplied current_deg.
+For returning to the starting pose use the supplied current_deg or current_mm as an absolute value.
 Only finite joint-space moves, relative moves, dwell, finite repeats and return are supported.
 For Cartesian paths, grasping without gripper IO, conditions on unavailable sensors, vague
 directions, unspecified devices, ambiguous axes or other unsupported requirements return
@@ -121,7 +124,11 @@ def validate_plan(plan, capability):
     if not isinstance(plan['steps'], list) or not 1 <= len(plan['steps'])*plan['repeat'] <= 64:
         raise ValueError('Expected 1..64 expanded motion steps')
     points = {p['variable']: p for p in capability['joints']}
-    current = {name: p['current_deg'] for name, p in points.items()}
+    units = {name: position_unit(p) for name, p in points.items()}
+    positions = {u: [name for name in points if units[name] == u] for u in ('deg', 'mm')}
+    if not positions['mm']:
+        del positions['mm']
+    current = {name: p[f'current_{units[name]}'] for name, p in points.items()}
     expanded = []
     commanded = set()
     for _ in range(plan['repeat']):
@@ -136,14 +143,19 @@ def validate_plan(plan, capability):
                 raise ValueError('Invalid targets')
             next_pos, seen = dict(current), set()
             for target in targets:
-                if not isinstance(target, dict) or set(target) != {'variable', 'mode', 'value_deg'}:
+                if not isinstance(target, dict) or type(target.get('variable')) is not str:
                     raise ValueError('Invalid target fields')
-                name, mode, value = target['variable'], target['mode'], target['value_deg']
+                name, mode = target['variable'], target.get('mode')
                 if name not in points or name in seen or mode not in ('absolute', 'relative'):
                     raise ValueError('Unknown/duplicate joint or mode')
+                unit = units[name]
+                value_key = f'value_{unit}'
+                if set(target) != {'variable', 'mode', value_key}:
+                    raise ValueError('Expected a position in '+unit+' for '+name)
+                value = target[value_key]
                 seen.add(name)
                 if type(value) not in (int, float) or not math.isfinite(value):
-                    raise ValueError('Invalid angle')
+                    raise ValueError('Invalid position')
                 p = points[name]
                 if multiple:
                     if p['component_id'] not in scope:
@@ -151,14 +163,17 @@ def validate_plan(plan, capability):
                     commanded.add(p['component_id'])
                 value += current[name] if mode == 'relative' else 0
                 # Use the actual encoded target in subsequent relative steps.
-                value = round(value/p['deg_per_count'])*p['deg_per_count']
-                if not p['range_deg'][0]-1e-8 <= value <= p['range_deg'][1]+1e-8:
+                scale = position_scale(p)
+                value = round(value/scale)*scale
+                lower, upper = p[f'range_{unit}']
+                if not lower-1e-8 <= value <= upper+1e-8:
                     raise ValueError('目标超出关节限位：'+name)
-                if abs(value-current[name]) > capability['max_speed_deg_s']*step['duration_s']+p['deg_per_count']:
+                if abs(value-current[name]) > position_speed(capability, unit)*step['duration_s']+scale:
                     raise ValueError('运动时长低于模型速度限制：'+name)
                 next_pos[name] = value
-            expanded.append({'from_deg': dict(current), 'to_deg': next_pos,
-                             'duration_s': step['duration_s'], 'hold_s': step['hold_s']})
+            expanded.append({'duration_s': step['duration_s'], 'hold_s': step['hold_s'], **{
+                f'{edge}_{unit}': {name: values[name] for name in names}
+                for edge, values in (('from', current), ('to', next_pos)) for unit, names in positions.items()}})
             current = next_pos
     if sum(s['duration_s']+s['hold_s'] for s in expanded) > 600:
         raise ValueError('任务总时长超过600秒')
@@ -174,14 +189,22 @@ def encoded_steps(plan, capability, *, opcua=False):
         # An initial pose can be exactly on a limit between two INT counts.
         # Encode it inward using the same representable limits as BoundModel.
         for p in capability['joints']:
-            name, scale = p['variable'], p['deg_per_count']
-            lower, upper = p['range_deg']
+            name, unit, scale = p['variable'], position_unit(p), position_scale(p)
+            lower, upper = p[f'range_{unit}']
             first, last = math.ceil(lower/scale-1e-7), math.floor(upper/scale+1e-7)
             for step in steps:
-                for key in ('from_deg', 'to_deg'):
+                for key in (f'from_{unit}', f'to_{unit}'):
                     count = round(step[key][name]/scale)
                     step[key][name] = max(first, min(last, count))*scale
     return steps
+
+
+def step_value(step, edge, point):
+    return step[f'{edge}_{position_unit(point)}'][point['name']]
+
+
+def step_count(step, edge, point):
+    return round(step_value(step, edge, point) / position_scale(point))
 
 
 def compile_motion(config, capability, plan, *, opcua=False):
@@ -195,6 +218,8 @@ def compile_motion(config, capability, plan, *, opcua=False):
     if trajectory is not None:
         from .robotcell_trajectory import plc_curve_code, trajectory_phases
 
+        if any(position_unit(p) == 'mm' for p in capability['joints']):
+            raise ValueError('Continuous Cartesian interpolation currently requires rotary joint mappings')
         scales = {p['variable']: p['deg_per_count'] for p in capability['joints']}
         steps = trajectory_phases(trajectory, steps, geometry_steps, scales)
         geometry_steps = list(range(len(steps)))
@@ -221,7 +246,8 @@ def compile_motion(config, capability, plan, *, opcua=False):
     expected = [{'name': v.get('name'), 'type': 'INT', 'address': v.get('address'),
                  'dir': 'input'} for v in located if v.get('name') not in {p['name'] for p in config['io_list']}]
     expected = [*config['io_list'], *expected]
-    used = {int(v.get('address')[3:]) for v in located}
+    reserved_slots = sorted(config.get('reserved_slots', ()))
+    used = {int(v.get('address')[3:]) for v in located} | set(reserved_slots)
     slots = iter(i for i in range(64,1024) if i not in used and i != 20)
     prefix = 'agent_motion_'
     while any(v.get('name').lower().startswith(prefix) for v in located):
@@ -238,9 +264,10 @@ def compile_motion(config, capability, plan, *, opcua=False):
     registers = {name: next(slots) for name in ('mode', 'state', 'done')}
     mode, state, done = [var(name, 'INT', registers[name]) for name in registers]
     program_hash = digest({'plan': plan, 'capability': capability, 'mapping': config['io_list'],
+        'reserved_slots': reserved_slots,
         'transport': 'opcua' if opcua else 'modbus',
         'compiler_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()})
-    registers['identity'] = [next(slots) for _ in range(16)]
+    registers['identity'] = [next(slots) for _ in range(IDENTITY_WORDS)]
     lines = [var('id'+str(i), 'WORD', addr)+':= WORD#16#'+program_hash[i*4:i*4+4]+';'
              for i,addr in enumerate(registers['identity'])]
     enables = {cid: next(p['name'] for p in group['io_list'] if p['role'] == 'enable')
@@ -292,7 +319,7 @@ def compile_motion(config, capability, plan, *, opcua=False):
         curve_elapsed, curve_fraction = var('curve_elapsed', 'REAL'), var('curve_fraction', 'REAL')
     for i, step in enumerate(steps):
         timer, dwell = var('timer'+str(i), 'TON'), var('dwell'+str(i), 'TON')
-        reached = ' AND '.join('ABS(INT_TO_DINT('+feedback[p['component_id'], p['source_file'], p['source_id']]+') - DINT#'+str(round(step['to_deg'][name]/p['deg_per_count']))+') <= DINT#1' for name,p in targets.items())
+        reached = ' AND '.join('ABS(INT_TO_DINT('+feedback[p['component_id'], p['source_file'], p['source_id']]+') - DINT#'+str(step_count(step, 'to', p))+') <= DINT#1' for p in targets.values())
         if opcua and feedback_ready:
             reached = feedback_ready + ' AND ' + reached
         if i in geometry_steps:
@@ -303,7 +330,7 @@ def compile_motion(config, capability, plan, *, opcua=False):
         timers.append((timer,dwell))
     lines += [f'{done} := 0;', f'IF {mode} = 0 THEN', f'  {state} := 0;']
     if opcua and len(groups) > 1:
-        lines.extend(f"  {name} := {round(steps[0]['from_deg'][name]/p['deg_per_count'])};" for name,p in targets.items())
+        lines.extend(f"  {name} := {step_count(steps[0], 'from', p)};" for name,p in targets.items())
     lines += [f'ELSIF {mode} = 1 AND {enable} THEN', f'  CASE {state} OF']
     for i, step in enumerate(steps):
         timer,dwell=timers[i]
@@ -312,14 +339,14 @@ def compile_motion(config, capability, plan, *, opcua=False):
             lines.extend(plc_curve_code(trajectory[i], step, timer, curve_elapsed, curve_fraction, targets))
         else:
             for name,p in targets.items():
-                start,end = [round(step[k][name]/p['deg_per_count']) for k in ('from_deg','to_deg')]
+                start,end = (step_count(step, edge, p) for edge in ('from', 'to'))
                 # DINT/REAL arithmetic avoids INT16 overflow at wide-range joints.
                 # matiec converts TIME to REAL seconds; TIME_TO_DINT drops sub-seconds.
                 lines.append(f'    {name} := REAL_TO_INT({float(start)} + {float(end-start)} * TIME_TO_REAL({timer}.ET) / {round(step["duration_s"]*1000)/1000.0});')
         lines += [f'    IF {dwell}.Q THEN {state} := {i+1}; END_IF;']
     lines.append('  ELSE')
     for name,p in targets.items():
-        lines.append(f'    {name} := {round(steps[-1]["to_deg"][name]/p["deg_per_count"])};')
+        lines.append(f"    {name} := {step_count(steps[-1], 'to', p)};")
     lines += [f'    {done} := 1;', '  END_CASE;', 'END_IF;']
     body = root.find('.//'+q('ST')+'/{http://www.w3.org/1999/xhtml}p')
     body.text = '\n'.join(lines) if opcua else body.text + '\n' + '\n'.join(lines)

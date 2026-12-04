@@ -1,14 +1,14 @@
 """Station Workbench stages and routing without invoking a PLC or a model API."""
 import hashlib
-import sys
+import json
 import time
-from types import SimpleNamespace
 
 import pytest
 
-from src.agent.scene_agent.common import write_json
-from src.agent.scene_agent import robotcell_aml
+from src.agent.scene_agent.common import read_json, write_json
+from src.agent.scene_agent import robotcell_aml, robotcell_station_workflow
 from src.agent.scene_agent.web import SceneWebError, SceneWorkbench
+from test_robotcell_authoring import articulated_model
 
 
 def wait(workbench, task):
@@ -60,8 +60,7 @@ def test_station_approval_is_bound_to_same_task_revision_and_frozen_proposal(tmp
         return {'review':review,'report':report}
 
     proposed = layout
-    monkeypatch.setitem(sys.modules, 'src.agent.scene_agent.robotcell_station_workflow',
-                        SimpleNamespace(build_station_task=builder))
+    monkeypatch.setattr(robotcell_station_workflow, 'build_station_task', builder)
     workbench=SceneWorkbench(tmp_path/'workbench',author_factory=lambda *_:pytest.fail('Unexpected author'))
     try:
         payload={'dae_paths':[str(path) for path in devices],'request':'机器人在原点，工作台右侧一米。',
@@ -75,6 +74,8 @@ def test_station_approval_is_bound_to_same_task_revision_and_frozen_proposal(tmp
         assert workbench.file(task,'station_sources.json').is_file()
         with pytest.raises(SceneWebError, match='布局审查'):
             workbench._bound_robotcell(task,state['revision'])
+        with pytest.raises(SceneWebError, match='没有等待复核'):
+            workbench.recheck_station_motion({'task':task,'revision':state['revision'],'request':'执行运动'})
         approval={'task':task,'revision':state['revision'],'confirmed':True,'layout_sha256':station['layout_sha256']}
         with pytest.raises(SceneWebError, match='重新核对'):
             workbench.confirm_station_layout({**approval,'layout_sha256':'stale'})
@@ -103,8 +104,7 @@ def test_station_aml_mode_keeps_manual_io_and_clarification_in_task(tmp_path, mo
         write_json(folder/'station_review.json',review)
         return {'review':review,'report':None}
 
-    monkeypatch.setitem(sys.modules, 'src.agent.scene_agent.robotcell_station_workflow',
-                        SimpleNamespace(build_station_task=builder))
+    monkeypatch.setattr(robotcell_station_workflow, 'build_station_task', builder)
     workbench=SceneWorkbench(tmp_path/'workbench',author_factory=lambda *_:pytest.fail('Unexpected author'))
     try:
         started=workbench.prepare_station({'aml_path':str(source),'request':'验证位置反馈。',
@@ -155,8 +155,7 @@ def test_station_optional_motion_runs_within_same_assembly_job(tmp_path,monkeypa
 
         return mock_run
 
-    monkeypatch.setitem(sys.modules,'src.agent.scene_agent.robotcell_station_workflow',
-                        SimpleNamespace(build_station_task=builder))
+    monkeypatch.setattr(robotcell_station_workflow, 'build_station_task', builder)
     workbench=SceneWorkbench(tmp_path/'workbench',author_factory=lambda *_:pytest.fail('Unexpected author'))
     monkeypatch.setattr(workbench,'_prepare_robotcell_motion',mock_prepare)
     try:
@@ -168,5 +167,64 @@ def test_station_optional_motion_runs_within_same_assembly_job(tmp_path,monkeypa
             assert seen==[started['id']] and state['station_setup']['motion_notice'] is None
         else:
             assert not seen and '明确的' in state['station_setup']['motion_notice']
+    finally:
+        workbench.close()
+
+
+def test_station_motion_can_be_reviewed_again_without_reassembling(articulated_model, tmp_path, monkeypatch):
+    second = articulated_model.with_name('second-arm.dae')
+    second.write_bytes(articulated_model.read_bytes())
+    layout = {'name': '双臂', 'placements': [
+        {'key': f'device_0{index}', 'position_m': [float(index), 0, 0], 'rotation_deg': [0, 0, 0],
+         'parent_key': None, 'source': 'provided', 'evidence': '仿真基座'}
+        for index in (1, 2)
+    ]}
+    first = '让机械臂 1 的 J1 运动。'
+    revised = '让机械臂 1 的 J1 增加 2 度。'
+
+    class Author:
+        def __init__(self):
+            self.client = self
+
+        def chat_completions(self, payload):
+            facts = json.loads(payload['messages'][-1]['content'])
+            if facts['request'] == first:
+                answer = {'status': 'needs_clarification', 'summary': '缺少角度',
+                          'questions': ['请补充 J1 的目标角度。'], 'motion_request': ''}
+            else:
+                assert facts['request'] == revised
+                arm = next(device for device in facts['components'] if device['ordinal'] == 1)
+                normalized = arm['name'] + ' J1 增加 2 度。'
+                answer = {'status': 'ready', 'summary': '已补充角度', 'questions': [], 'motion_request': normalized}
+            return {'choices': [{'message': {'content': json.dumps(answer)}}]}
+
+    workbench = SceneWorkbench(tmp_path/'review-bench', author_factory=lambda _: Author())
+    motions = []
+    monkeypatch.setattr(workbench, '_run_station_motion', lambda task, request: motions.append((task, request)))
+    try:
+        started = workbench.prepare_station({'dae_paths': [str(articulated_model), str(second)],
+                                             'layout': layout, 'request': first, 'run_motion': True})
+        task = started['id']
+        before = wait(workbench, task)
+        assert before['scene_ready'] and before['station_setup']['can_recheck_motion']
+        assert not before['robotcell_setup']['can_verify'] and not motions
+        assert any('工艺待澄清' in row['message'] for row in before['logs'])
+        folder = workbench.directory(task)
+        evidence_path = folder/'station_evidence.json'
+        evidence = read_json(evidence_path)
+        for key in ('tooling_inventory', 'tool_installation_source'):
+            evidence.pop(key)
+        write_json(evidence_path, evidence)
+        paths = [folder/'standard.aml', folder/'imported_scene'/'scene.xml']
+        assets = [path.read_bytes() for path in paths]
+        with pytest.raises(SceneWebError, match='版本'):
+            workbench.recheck_station_motion({'task': task, 'revision': -1, 'request': revised})
+        workbench.recheck_station_motion({'task': task, 'revision': before['revision'], 'request': revised})
+        after = wait(workbench, task)
+        assert after['request'] == revised and after['robotcell_setup']['can_verify']
+        assert not after['station_setup']['can_recheck_motion']
+        assert after['station_setup']['review']['status'] == 'assembled'
+        assert motions == [(task, after['station_setup']['review']['motion_request'])]
+        assert [path.read_bytes() for path in paths] == assets
     finally:
         workbench.close()

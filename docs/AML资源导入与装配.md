@@ -54,7 +54,7 @@ flowchart TD
 | DAE joints/link/attachment_full、axis、limits、bind_joint_axis | 解析参数与 bind symbol；重建运动学父子关系，轴/锚点转到子刚体坐标；转动限位转弧度，移动限位转米，ref 保留绑定初态 | `scene.xml/joint`；assembly_checks 的 joint_records；data_destinations 的 nodes/joint |
 | 相等限位的关节 | 按源声明保留固定关系 | 固定 body；与缺失事实造成的临时固定分开记录 |
 | 缺少限位/耦合或 UnsupportedType | 保留源声明和初态，记录问题；缺限位关节不作为自由运动轴 | provisional_fixed/source_unsupported；issues 阻止将预览视为可验收模型 |
-| AttachmentInterface + InternalLink | 解析 `[组件ID]:[接口名]`；支持资源组件及 Structure 容器。优先移动端作安装宿主，静态连接按源端点顺序选树方向；保留源相对位姿 | 运行 body 父子关系、连接 assembly_status、两端位置/角度残差；闭环/多点安装单列待确认 |
+| AttachmentInterface + InternalLink | 解析 `[组件ID]:[接口名]`，支持资源组件及 Structure 容器。优先移动端作安装宿主。同一对设备有多条安装引用时优先选择位于更多可动关节下游的端点。静态连接沿用源端点顺序并保留初始位姿 | 运行 body 父子关系、连接 assembly_status、两端位置和角度残差。其余多点或闭环引用进入约束审查 |
 | 4 个 PLCopen 行为引用 | 文件及 globalId 定位，保留 SFC/ST 与 AML 扩展 | `logic_models.json`、`source/LogicXML`；不下发 OpenPLC，不执行额外整机功能 |
 | 材质、贴图、源法线、速度/加速度和供应商 extra | 原文件保留，source_inventory 登记；前端按组件类型自动设置显示材质、重算法线，未恢复源贴图；速度/加速度尚未映射到执行器 | manifest 的 unmapped_data；source 快照，不宣称被运行内核消费 |
 | VSD/PDF | 说明资料，不参与自动仿真构建 | 原包保留；不复制为已解析运行资源 |
@@ -74,6 +74,12 @@ flowchart TD
 
    **UnsupportedType 的准确含义**：本包中它是源 joint 的 name/id 的一部分，例如 `dp6_1_kugel_UnsupportedType=12`，不是 MuJoCo 返回的报错。当前导入器根据名称子串产生 `unsupported_source_joint` 提示；这只是来源名称标记，不能据此断言实际运动学类型不受支持。复核200项均声明 `JointType=Rigid Joint`，并以 `prismatic`、`min=0`、`max=0` 表达锁定关系。可以核实这些当前文件表达固定关系，但无法仅凭编号12还原更早 CAD 系统的类型；不应凭名称将它们恢复为球副或其他自由运动。该名称的历史来源与最终确认范围应留痕，来源和缺项清单见 `workspace/2026-11-05-resource-clarification/source-audit.json`。
 3. **闭环和多点装配**：一组资源被多个接口绑定时，普通 body 树不足以表达全部约束；需要明确刚性闭环、可拆卸安装或状态切换语义。导入器保留连接并报告，不能随意舍弃连接来认定装配正确。
+
+   **030RB_100 初始工具装配（2026-12-01）**。同一对设备的两条原 AML 安装引用均保留，运行时以 J6 下游的腕部接口作为 `030WZD180` 的父级。源包工位说明第 21 页图 26 显示 `030FG_111` 初始装在腕部，第 25 页图 32 显示 `030SWZ121` 停在换枪架。修正版带 IO 的 AML 显式补入 `030FG_111` 与腕侧适配板的初始固定安装关系，沿用原始位姿。该构型用于随动仿真，换枪过程中挂载关系的切换需要单独的状态定义。
+
+   工位流程读取 `examples/robotcell/public-tool-installations.json` 里的源说明和适用条件。公开样例的装配结构、相关 DAE 摘要和两半换枪盘初始位姿一致时，固定程序在输出 AML 中补入上述安装声明。再次导入已含该声明的版本时核对端口和偏置。源结构或资源对不上时，审查提示具体需要确认的项。
+
+   在编译后的模型上对腕轴和已声明安装轴做小幅运动检查。核对已安装部件和驱动端的相对位姿，以及停放件的世界位姿。检查后恢复初态。随动失败拦截工艺部署，缺少任一端安装坐标时单独列出部件，保留 AML 原位姿。Agent 同时读取物理工具清单、位置 IO 设备清单和本轮工艺范围。工位的「布局与工艺审查」显示检查结果，可点选部件定位。详细数据见 `station_evidence.json`。
 4. **碰撞**：源 CAD 网格不是已验收的碰撞配置。需补充碰撞体、接触排除和允许工艺接触。当前 geom 不参与碰撞，contact 关闭；因此没有“无碰撞通过”的结论。统一质量/惯量及零重力仅用于装配预览。
 5. **IO 与驱动**：该包没有当前项目需要的逐点地址、类型、方向、初值、范围、绑定对象/物理量、换算及阈值契约。PLCopen 行为片段不能替代 io_list。还需将速度/加速度映射到控制器，才能进入现有固定双向 IO 校验。
 6. **验证判据**：需补充检查目标、容差和超时；资源编译成功不等于模型验收通过。当前始终 `model_frozen=false`、`simulation_acceptance=blocked`。

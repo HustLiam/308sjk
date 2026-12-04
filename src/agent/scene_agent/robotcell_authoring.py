@@ -13,7 +13,7 @@ from .common import SceneError
 from .package_import import inspect_package
 from .resources import PackageResources, child, tag, text
 from .robotcell_aml import collada_joint_records
-from .robotcell_io import component_id, harness_ir, validate_mapping
+from .robotcell_io import component_id, harness_ir, position_from_qpos, validate_mapping
 
 
 SCHEMA_NAME = 'CAEX_ClassModel_V2.15.xsd'
@@ -28,20 +28,23 @@ class AuthoringClarification(SceneError):
         self.candidates = list(candidates)
 
 
-def _source_joint_choices(joints, defaulted_initials=()):
+def _source_joint_choices(joints, defaulted_initials=(), *, allow_linear=False):
+    units = {'hinge': 'deg', **({'slide': 'mm'} if allow_linear else {})}
     result = []
     for joint in joints:
-        if (joint.get('locked') or joint.get('source_unsupported') or joint.get('type') != 'hinge'
+        kind = joint.get('type')
+        if (joint.get('locked') or joint.get('source_unsupported') or kind not in units
                 or not joint.get('source_id') or not joint.get('source_file')
                 or not joint.get('initial_declared', True)
                 or (joint['source_file'], joint['source_id']) in defaulted_initials):
             continue
-        lower, upper = [math.degrees(value) for value in joint['range']]
-        initial = math.degrees(joint['initial'])
+        unit = units[kind]
+        lower, upper = (position_from_qpos(value, unit) for value in joint['range'])
+        initial = position_from_qpos(joint['initial'], unit)
         if all(math.isfinite(value) for value in (lower, upper, initial)) and lower <= initial <= upper and lower < upper:
             result.append({'source_file': joint['source_file'], 'source_id': joint['source_id'],
-                           'name': joint['name'], 'type': 'hinge', 'range_deg': [lower, upper],
-                           'initial_deg': initial})
+                           'name': joint['name'], 'type': kind, f'range_{unit}': [lower, upper],
+                           f'initial_{unit}': initial})
     return result
 
 
@@ -79,7 +82,7 @@ def _mentions(component, request):
                for value in identifiers)
 
 
-def _discover(path, resources, package, request, selected):
+def _discover(path, resources, package, request, selected, *, allow_linear=False):
     by_owner = {}
     for interface in package['interfaces']:
         if _is_explicit_geometry(interface):
@@ -112,19 +115,19 @@ def _discover(path, resources, package, request, selected):
         except (AuthoringClarification, ValueError, KeyError, TypeError) as exc:
             gaps.append(str(exc))
             continue
-        choices = _source_joint_choices(joints)
+        choices = _source_joint_choices(joints, allow_linear=allow_linear)
         if choices:
             candidates.append({'component_id': cid, 'name': model['name'], 'path': model['source'],
                                'joints': choices, 'unavailable_joint_count': len(joints) - len(choices)})
     if not candidates:
         detail = (' ' + gaps[0]) if gaps else ''
-        raise AuthoringClarification('没有找到同时具备场景绑定、有效轴向、限位和初态的转动关节。'
+        raise AuthoringClarification('没有找到同时具备场景绑定、有效轴向、限位和初态的可动关节。'
                                      '请补充带运动学的 DAE 及其关联文件，或明确待验证组件。' + detail)
     return candidates
 
 
-def _scale(joint):
-    lower, upper = joint['range_deg']
+def _scale(joint, unit):
+    lower, upper = joint[f'range_{unit}']
     for step in (.01, .02, .05, .1, .2, .5, 1.):
         low = math.ceil(lower / step - 1e-7)
         high = math.floor(upper / step + 1e-7)
@@ -202,7 +205,9 @@ def allocate_test_io(root, package, devices):
             point = {'name': name, 'role': role, 'dir': direction, 'type': 'INT',
                      'address': f'%QW{address}', 'component_id': device['component_id']}
             if joint is not None:
-                point.update(source_file=joint['source_file'], source_id=joint['source_id'], deg_per_count=_scale(joint))
+                unit = 'mm' if joint['type'] == 'slide' else 'deg'
+                point.update(source_file=joint['source_file'], source_id=joint['source_id'])
+                point[f'{unit}_per_count'] = _scale(joint, unit)
             points.append(point)
             existing.add(name)
     return validate_mapping({'io_list': points}, allow_multiple=True)

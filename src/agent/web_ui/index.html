@@ -330,8 +330,8 @@
         <details id="ds-robotcell-motion" hidden><summary>OPC UA 工艺运动验证</summary>
           <form id="ds-robotcell-motion-form" class="device-form">
             <label for="ds-robotcell-motion-request">本次运动要求</label>
-            <textarea id="ds-robotcell-motion-request" rows="3" maxlength="12000" required placeholder="填写设备、关节、目标角度或相对位移，以及每步持续时间。"></textarea>
-            <p class="device-help">使用当前 AML 生成 PLCopen XML，并部署到工作台配置的专用 OpenPLC v3，验证 PLC 指令、MuJoCo 关节运动和 PLC 实收反馈。</p>
+            <textarea id="ds-robotcell-motion-request" rows="3" maxlength="12000" required placeholder="填写设备与关节目标，或描述末端法兰接触和直线移动的顺序、方向与距离。"></textarea>
+            <p class="device-help">导入带 IO 的 AML 后可在此填写运动。已绑定末端框架的工位支持法兰接触和直线移动。提交后生成 PLCopen XML，并在专用 OpenPLC v3 验证指令和反馈。</p>
             <div class="device-actions"><button id="ds-robotcell-motion-run" class="primary" type="submit" disabled>生成 PLCopen 并运行验证</button><button id="ds-motion-monitor-open" type="button">返回三维运动监视</button></div>
           </form>
           <p id="ds-robotcell-motion-status" role="status"></p>

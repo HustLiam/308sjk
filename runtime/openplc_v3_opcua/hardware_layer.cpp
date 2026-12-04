@@ -43,6 +43,7 @@ int successfulExchanges = 0;
 Clock::time_point lastExchange;
 const Milliseconds exchangePeriod(25);
 const Milliseconds maxInputAge(300);
+constexpr size_t maxMappedPoints = 256;
 
 bool isLoopbackEndpoint(const std::string &endpoint) {
     const std::string prefix = "opc.tcp://127.0.0.1:";
@@ -71,7 +72,7 @@ bool readBinding(Binding &next) {
         } else if (key == "input" || key == "output") {
             Point point;
             if (!(fields >> point.word >> point.node) || !words.insert(point.word).second ||
-                !nodes.insert(point.node).second || nodes.size() > 128 ||
+                !nodes.insert(point.node).second || nodes.size() > maxMappedPoints ||
                 (point.node.compare(0, 3, "io/") != 0 && point.node.compare(0, 8, "control/") != 0))
                 return false;
             (key == "input" ? next.input : next.output).push_back(point);

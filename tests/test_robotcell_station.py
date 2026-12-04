@@ -8,8 +8,8 @@ import pytest
 
 from src.agent.scene_agent.package_import import import_package, inspect_package
 from src.agent.scene_agent.robotcell_authoring import AuthoringClarification
-from src.agent.scene_agent.robotcell_station import draft_station_from_dae, inspect_station_dae
-from src.agent.scene_agent.robotcell_station_workflow import _layout_reference, build_station_task, ST030_TRIANGLE
+from src.agent.scene_agent.robotcell_station import draft_station_from_dae, inspect_station_dae, station_device_ordinals
+from src.agent.scene_agent.robotcell_station_workflow import _layout_reference, _review_station, build_station_task, ST030_TRIANGLE
 from src.agent.scene_agent.robotcell_aml import read_position_io
 from test_robotcell_authoring import articulated_model
 
@@ -100,6 +100,8 @@ def test_station_resolves_a_scoped_dae_tool_frame_in_the_compiled_scene(station_
     source_arm = evidence['inventory']['devices'][0]
     tool = report['assembly']['robotcell_tool_frames'][source_arm['component_id']]
     assert tool['sid'] == 'tool_mount' and tool['source_file'] == source_arm['source_file']
+    expected = {device['component_id']: index for index, device in enumerate(evidence['inventory']['devices'], 1)}
+    assert station_device_ordinals({**report, 'components': report['components'][::-1]}) == expected
     assert report['assembly']['compiled'] and tool['site'].startswith('tcp_')
     assert ET.parse(tmp_path/'tool_scene/scene.xml').find(f'.//site[@name="{tool["site"]}"]') is not None
 
@@ -111,6 +113,34 @@ def test_reference_triangle_requires_exact_resources_and_order():
     assert _layout_reference(inventory) == preset['layout']
     assert _layout_reference({**inventory, 'devices': inventory['devices'][::-1]}) is None
     assert _layout_reference({**inventory, 'resources_digest': 'modified'}) is None
+
+
+def test_station_review_resolves_known_device_references_after_invalid_reply():
+    facts = {'components': [
+        {'id': f'id-{index}', 'name': f'Arm_{index}', 'ordinal': index, 'tool_frame': {'site': f'tcp_{index}'}}
+        for index in (1, 2, 3)
+    ]}
+    replies = [
+        [{'kind': 'touch', 'device': 'unknown', 'target': 2}],
+        [{'kind': 'touch', 'device': '机械臂 1', 'target': 2},
+         {'kind': 'touch', 'device': 'Arm_2', 'target': 'device_03'},
+         {'kind': 'translate', 'device': 'id-3', 'delta_m': [0, 0, .1]}],
+    ]
+
+    class Reviewer:
+        def chat_completions(self, payload):
+            if len(replies) == 1:
+                assert 'unknown' in json.loads(payload['messages'][-1]['content'])['previous_action_error']
+            answer = {'status': 'ready', 'summary': '顺序明确', 'questions': [], 'motion_request': '验证末端动作',
+                      'cartesian_actions': replies.pop(0)}
+            return {'choices': [{'message': {'content': json.dumps(answer)}}]}
+
+    review = _review_station('审查工艺', facts, Reviewer())
+    assert review['cartesian_actions'] == [
+        {'kind': 'touch', 'device': 'id-1', 'target': 'id-2'},
+        {'kind': 'touch', 'device': 'id-2', 'target': 'id-3'},
+        {'kind': 'translate', 'device': 'id-3', 'delta_m': [0, 0, .1]},
+    ]
 
 
 def test_station_rejects_a_changed_dependency_even_if_layout_bounds_are_unchanged(station_sources, tmp_path):

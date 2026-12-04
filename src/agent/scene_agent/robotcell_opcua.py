@@ -1,6 +1,5 @@
 """AML-derived OPC UA address space and scan-checked MuJoCo position exchange."""
 import asyncio
-import math
 from pathlib import Path
 import time
 from urllib.parse import quote, urlsplit
@@ -8,11 +7,14 @@ import uuid
 
 import numpy as np
 
-from .robotcell_io import mapping_groups
+from .motion_agent import IDENTITY_WORDS, step_count, step_value
+from .robotcell_io import mapping_groups, position_from_qpos, position_scale, position_unit
 
 
 NAMESPACE = 'urn:308sjk:robotcell:io:1'
 ENDPOINT = 'opc.tcp://127.0.0.1:14840/robotcell'
+MAX_MAPPED_POINTS = 256
+MOTION_CONTROLS = ('mode', 'arm', 'state', 'done', 'echo_mode', 'output_sequence')
 
 
 def local_endpoint(endpoint, scheme):
@@ -30,13 +32,19 @@ def feedback_echo_nodes(groups):
     return {cid: 'control/echo_sequence/'+quote(cid, safe='') for cid in groups}
 
 
+def motion_point_count(config):
+    points = config['io_list']
+    echoes = sum(p['role'] in ('actual', 'feedback_sequence') for p in points)
+    return len(points) + echoes + len(MOTION_CONTROLS) + IDENTITY_WORDS
+
+
 def bindings(config, program):
     """Generate the native v3 hardware mapping from AML and the emitted PLCopen."""
     r = program['registers']
     points = [p for p in config['io_list'] if p['role'] != 'feedback_sequence']
     result = [{'direction': p['dir'], 'slot': int(p['address'][3:]), 'node': 'io/'+p['name'], 'point': p}
               for p in points]
-    for name in ('mode', 'arm', 'state', 'done', 'echo_mode'):
+    for name in MOTION_CONTROLS[:-1]:
         result.append({'direction': 'input' if name in ('mode', 'arm') else 'output', 'slot': r[name],
                        'node': 'control/'+name})
     if 'geometry_ready' in r:
@@ -53,8 +61,9 @@ def bindings(config, program):
     result.append({'direction': 'output', 'slot': r['output_sequence'], 'node': 'control/output_sequence'})
     if len({b['slot'] for b in result} | {r['link_valid']}) != len(result)+1:
         raise ValueError('OpenPLC OPC UA slots overlap')
-    if len(result) > 128:
-        raise ValueError('The dedicated OpenPLC OPC UA layer supports at most 128 mapped points')
+    if len(result) > MAX_MAPPED_POINTS:
+        raise ValueError(f'The dedicated OpenPLC OPC UA layer supports at most {MAX_MAPPED_POINTS} mapped points '
+                         f'(received {len(result)})')
     return result
 
 
@@ -132,8 +141,9 @@ class RobotCellServer:
                           'Role':p['role'], 'ComponentId':p['component_id']}
                 if p['role'] in ('target', 'actual'):
                     fields.update(SourceFile=p['source_file'], SourceJointId=p['source_id'],
-                                  DegreesPerCount=float(p['deg_per_count']),
                                   MuJoCoJoint=self.bound.channels[p['name']]['joint_name'])
+                    scale_prop = 'MillimetersPerCount' if position_unit(p) == 'mm' else 'DegreesPerCount'
+                    fields[scale_prop] = float(position_scale(p))
                 for field, value in fields.items():
                     await node.add_property(ua.NodeId(node_id+'/'+field, idx), field, value)
         server.subscribe_server_callback(CallbackType.PostWrite, self._capture_scan)
@@ -195,7 +205,8 @@ class RobotCellServer:
                 raise TimeoutError('OpenPLC OPC UA scan acknowledgement timed out')
             await asyncio.sleep(.01)
 
-    async def exchange(self, program, events, check, frame=None, cartesian=None):
+    async def exchange(self, program, events, check, frame=None, cartesian=None, transfer=None):
+        observer = cartesian or transfer
         dt = 1/self.config['adapter']['cycle_hz']
         bound = self.bound
         baseline = bound.data.qpos.copy()
@@ -269,15 +280,15 @@ class RobotCellServer:
                 if state != previous_state+1 or state > len(program['steps']) or prior is None:
                     raise RuntimeError('PLC skipped a motion step or advanced without acknowledged feedback')
                 step = program['steps'][state-1]
-                expected = {p['name']: round(step['to_deg'][p['name']]/p['deg_per_count']) for p in bound.targets}
+                expected = {p['name']: step_count(step, 'to', p) for p in bound.targets}
                 if any(abs(expected[p['name']]-observed[actual_names[p['component_id'], p['source_file'], p['source_id']]]) > 1
                        for p in bound.targets):
                     raise RuntimeError('PLC moved to the next step before the requested position was reached')
                 if state-1 in program.get('geometry_steps', []):
                     checkpoint = geometry_history.get(echoed_seq)
                     if not checkpoint or checkpoint['state'] != state-1 or not checkpoint['reached']:
-                        raise RuntimeError('PLC 进入下一步前未收到对应的末端几何确认。')
-                    cartesian.checkpoints.append({**checkpoint, 'plc_feedback_sequence': echoed_seq})
+                        raise RuntimeError('PLC 进入下一步前未收到对应的工艺几何确认。')
+                    observer.checkpoints.append({**checkpoint, 'plc_feedback_sequence': echoed_seq})
                 previous_state = state
             options = {'coordinated': True} if cartesian else {}
             feedback = bound.advance(targets, dt, enabled=self.active_devices, **options)
@@ -287,22 +298,29 @@ class RobotCellServer:
                 raise RuntimeError('An inactive device moved')
             seq = seq % 32767+1
             feedback_history[seq] = feedback
-            if cartesian:
-                measurement = cartesian.observe(state)
+            if observer:
+                measurement = observer.observe(state)
                 geometry_history[seq] = {**measurement, 'state': state} if measurement else None
                 valid = state in program['geometry_steps'] and measurement and measurement['reached']
                 self.inputs['control/geometry_ready'] = state+1 if valid else 0
                 if measurement:
-                    observation['cartesian'] = measurement
+                    observation['cartesian' if cartesian else 'transfer'] = measurement
             self.publish({**feedback, **dict.fromkeys(self.sequence_names.values(), seq)})
             pose = {name: float(bound.data.qpos[c['jnt_qposadr']]) for name,c in bound.channels.items() if name in targets}
-            events.append({**observation, 't_s': float(bound.data.time), 'qpos_rad': pose,
+            rotary_pose, linear_pose = {}, {}
+            for point in bound.targets:
+                name = point['name']
+                (linear_pose if position_unit(point) == 'mm' else rotary_pose)[name] = pose[name]
+            if linear_pose:
+                observation['qpos_m'] = linear_pose
+            events.append({**observation, 't_s': float(bound.data.time), 'qpos_rad': rotary_pose,
                            'feedback': feedback, 'feedback_sequence': seq, 'matched_feedback': prior is not None})
             if frame:
                 frame(events[-1], bound)
             if scan['control/done'] == 1 and state == len(program['steps']) and prior and echoed_seq != previous_echo:
-                final = program['steps'][-1]['to_deg']
-                if any(abs(math.degrees(pose[p['name']])-final[p['name']]) > p['deg_per_count']*1.1 for p in bound.targets):
+                final = program['steps'][-1]
+                if any(abs(position_from_qpos(pose[p['name']], position_unit(p))-step_value(final, 'to', p))
+                       > position_scale(p)*1.1 for p in bound.targets):
                     raise RuntimeError('PLC completion differs from final MuJoCo position')
                 if len(confirmed) < 2:
                     raise RuntimeError('No closed-loop position samples were observed')

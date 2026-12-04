@@ -1376,6 +1376,7 @@ def make_server(workbench, port=8765):
                     elif action=='import-package':result=scenes.import_package(data)
                     elif action=='prepare-station':result=scenes.prepare_station(data)
                     elif action=='confirm-station-layout':result=scenes.confirm_station_layout(data)
+                    elif action=='recheck-station-motion':result=scenes.recheck_station_motion(data)
                     elif action=='prepare-robotcell':result=scenes.prepare_robotcell(data)
                     elif action=='verify-robotcell':result=scenes.verify_robotcell(data)
                     elif action=='robotcell-motion':result=scenes.robotcell_motion(data)

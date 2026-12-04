@@ -8,7 +8,7 @@ import pytest
 
 from src.agent.scene_agent.common import SceneError
 from src.agent.scene_agent.resources import PackageResources
-from src.agent.scene_agent.package_import import import_package, inspect_package, frame
+from src.agent.scene_agent.package_import import attach_components, import_package, inspect_package, frame
 from src.agent.scene_agent.collada_import import ColladaImporter
 
 
@@ -140,6 +140,29 @@ def test_attachment_builds_physical_parent_without_moving_source_geometry(packag
     assert tool['parent']=='port' and np.allclose(tool['world'],np.eye(4))
     assert report['assembly']['max_body_position_error_m']<1e-9
     assert report['assembly']['attachment_checks'][0]['position_residual_m']>1
+
+
+def test_tool_attachment_prefers_the_wrist_port_over_the_robot_root_port():
+    parents = {'cell':None, 'arm':'cell', 'root_port':'arm', 'wrist':'arm',
+               'wrist_port':'wrist', 'tool':'cell', 'tool_root_port':'tool', 'tool_wrist_port':'tool'}
+    nodes = {name:{'parent':parent} for name,parent in parents.items()}
+    nodes['wrist']['joint'] = {'locked':False}
+    manifest = {
+        'components':[{'id':name, 'parent_id':parent, 'role':{}} for name,parent in parents.items()],
+        'interfaces':[{'id':name, 'component_id':name, 'class':'AttachmentInterface'}
+                      for name in ('root_port', 'wrist_port', 'tool_root_port', 'tool_wrist_port')],
+        'connections':[{'id':'root_link', 'a':'root_port', 'b':'tool_root_port'},
+                       {'id':'wrist_link', 'a':'tool_wrist_port', 'b':'wrist_port'}],
+        'issues':[],
+    }
+
+    attach_components(nodes, manifest, {'arm', 'tool'})
+
+    assert nodes['tool']['parent'] == 'wrist_port'
+    assert nodes['tool']['source_parent'] == 'cell'
+    assert nodes['arm']['parent'] == 'cell'
+    assert manifest['connections'][0]['assembly_status'] == 'closed_loop_or_multiple_attachment'
+    assert manifest['connections'][1]['host_frame'] == 'wrist_port'
 
 
 def test_import_web_does_not_invoke_author_and_cannot_freeze(package,tmp_path):

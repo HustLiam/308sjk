@@ -18,7 +18,7 @@ ROBOTCELL_FILES = ('robotcell.io.json', 'robotcell.io.generated.json', 'requirem
                    'robotcell_review.json', 'standard.aml')
 VERIFICATION_FILES = ('io_test.xml', 'plc_test_contract.json', 'test_report.json',
                       'compilation.log', 'deployment.json', 'resolved_bindings.json')
-MOTION_FILES = ('request.json', 'motion_plan.json', 'cartesian_plan.json', 'trajectory.json', 'plc.xml', 'plc_mapping.json', 'gates.json',
+MOTION_FILES = ('request.json', 'motion_plan.json', 'cartesian_plan.json', 'transfer_plan.json', 'trajectory.json', 'plc.xml', 'plc_mapping.json', 'gates.json',
                 'compilation.log', 'deployment.json', 'test_report.json')
 MOTION_REPLAY = 'motion_preview.json'
 
@@ -34,15 +34,16 @@ def robotcell_motion_config():
 
 
 def motion_sample(event, history=()):
-    keys = ('t_s', 'state', 'targets_counts', 'qpos_rad', 'feedback', 'feedback_sequence',
+    keys = ('t_s', 'state', 'targets_counts', 'qpos_rad', 'qpos_m', 'feedback', 'feedback_sequence',
             'plc_scan_sequence', 'plc_scan_gap_ms', 'plc_enable', 'plc_echoed_mode', 'plc_echoed_sequence', 'plc_observed_feedback',
-            'plc_feedback_reference', 'plc_feedback_match', 'plc_enables', 'plc_echoed_sequences', 'cartesian')
+            'plc_feedback_reference', 'plc_feedback_match', 'plc_enables', 'plc_echoed_sequences', 'cartesian', 'transfer')
     sample = {key: event[key] for key in keys if key in event}
+    # Stop observations can report the PLC scan without advancing MuJoCo.
     if 'qpos_rad' not in sample:
-        # Stop observations can report the PLC scan without advancing MuJoCo.
-        pose = next((row['qpos_rad'] for row in reversed(history)
-                     if row.get('t_s') == event.get('t_s') and 'qpos_rad' in row), None)
-        if pose is not None:sample['qpos_rad'] = pose
+        previous_pose = next((row for row in reversed(history)
+                              if row.get('t_s') == event.get('t_s') and 'qpos_rad' in row), None)
+        if previous_pose is not None:
+            sample.update({key: previous_pose[key] for key in ('qpos_rad', 'qpos_m') if key in previous_pose})
     if 'plc_echoed_sequence' in event and 'plc_feedback_reference' not in event:
         echoed = event['plc_echoed_sequence']
         prior = next((row.get('feedback') for row in reversed(history) if row.get('feedback_sequence') == echoed), None)
@@ -53,7 +54,8 @@ def motion_sample(event, history=()):
 
 def motion_transform_indices(bound):
     model = bound.model
-    links = sorted({int(model.jnt_bodyid[channel['joint_id']]) for channel in bound.channels.values()})
+    links = sorted({int(model.jnt_bodyid[channel['joint_id']]) for channel in bound.channels.values()}
+                   | {i for i, actuator in enumerate(model.body_mocapid) if actuator >= 0})
     drivers = {body: index for index, body in enumerate(links)}
     body_links = [-1]
     for body, parent in enumerate(model.body_parentid[1:], 1):

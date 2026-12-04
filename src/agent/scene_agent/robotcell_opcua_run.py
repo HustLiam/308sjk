@@ -2,19 +2,23 @@
 import argparse
 import asyncio
 import json
-import math
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 from ..generation_control import GenerationCancelled, GenerationControl
 from ..pipeline import PLCGenerator
+from . import robotcell_opcua
 from .agent_control import deploy_program
 from .common import SceneError, read_json, write_json
 from .motion_agent import BoundMotionAgent, encoded_steps, resolve_device, resolve_devices
 from .plc_preview import _lease_lock, _leases
-from .robotcell_io import _load_aml_bound, mapping_groups
+from .robotcell_io import (BoundModel, _load_aml_bound, mapping_groups, position_from_qpos, position_scale,
+                           position_speed, position_unit)
 from .robotcell_opcua import ENDPOINT, NAMESPACE, RobotCellServer, bindings, local_endpoint, write_runtime_manifest
+from .robotcell_station_workflow import review_manual_motion
+from .robotcell_transfer import WorkpieceTransfer, read_transfer, transfer_devices
 
 
 def motion_capability(aml, config, bound, request, cartesian_devices=None):
@@ -39,12 +43,34 @@ def motion_capability(aml, config, bound, request, cartesian_devices=None):
     joints = []
     for point in bound.targets:
         channel = bound.channels[point['name']]
+        unit = position_unit(point)
         joints.append({'variable':point['name'], 'source_id':point['source_id'], 'joint_id':channel['joint_id'],
-                       'current_deg':math.degrees(float(bound.data.qpos[channel['jnt_qposadr']])),
-                       'range_deg':channel['range_deg'], 'deg_per_count':point['deg_per_count']})
+                       f'current_{unit}':position_from_qpos(float(bound.data.qpos[channel['jnt_qposadr']]), unit),
+                       f'range_{unit}':channel[f'range_{unit}'], f'{unit}_per_count':position_scale(point)})
         if len(devices) > 1 or cartesian_devices is not None:
             joints[-1].update(component_id=point['component_id'], source_file=point['source_file'])
-    return {**scope, 'max_speed_deg_s':config['motion']['max_speed_deg_s'], 'joints':joints}
+    speeds = {f'max_speed_{unit}_s': position_speed(config['motion'], unit)
+              for unit in {'deg', *(position_unit(point) for point in bound.targets)}}
+    return {**scope, **speeds, 'joints':joints}
+
+
+def _joint_motion_mapping(config, bound, capability, scene_dir):
+    if robotcell_opcua.motion_point_count(config) <= robotcell_opcua.MAX_MAPPED_POINTS:
+        return config, bound, capability
+    selected = set(capability.get('component_ids', [capability.get('component_id')]))
+    points = [p for p in config['io_list'] if p['component_id'] in selected]
+    config = {**config, 'io_list':points, 'reserved_slots':[
+        int(p['address'][3:]) for p in config['io_list'] if p['component_id'] not in selected]}
+    count = robotcell_opcua.motion_point_count(config)
+    if count > robotcell_opcua.MAX_MAPPED_POINTS:
+        raise SceneError(f'本次选择的设备需要 {count} 个 OPC UA 点位，超过 {robotcell_opcua.MAX_MAPPED_POINTS} 点上限。')
+    capability = {**capability, 'components':[c for c in capability['components'] if c['id'] in selected],
+                  'joints':[p for p in capability['joints'] if p['component_id'] in selected]}
+    folder = Path(scene_dir)
+    # Reuse the verified scene and its exact initial pose. Only the adapter's channel set is smaller.
+    bound = BoundModel(config, bound.model, bound.data, read_json(folder/'body_mapping.json')['bodies'],
+                       read_json(folder/'assembly_checks.json')['joint_records'])
+    return config, bound, capability
 
 
 def verify_opcua_motion(aml_path, scene_dir, output, request, *, author_factory, adapter, motion,
@@ -61,6 +87,7 @@ def verify_opcua_motion(aml_path, scene_dir, output, request, *, author_factory,
     key = None
     owner = object()
     cartesian = None
+    transfer = None
     try:
         check()
         local_endpoint(endpoint, 'opc.tcp')
@@ -79,16 +106,44 @@ def verify_opcua_motion(aml_path, scene_dir, output, request, *, author_factory,
         # Its runtime connection settings are unused by this UA data path.
         config, bound, audit = _load_aml_bound(aml_path, scene_dir, {**adapter,
             'runtime':{'host':'127.0.0.1', 'port':urlsplit(endpoint).port, 'web_url':runtime_web}}, motion)
-        report.update(aml_sha256=audit['aml_sha256'], scene_sha256=audit['scene_sha256'], channels=bound.channels)
+        report.update(aml_sha256=audit['aml_sha256'], scene_sha256=audit['scene_sha256'], channels=bound.channels,
+                      bound_component_ids=list(mapping_groups(config)))
         report['stage'] = 'planning'
-        if cartesian_actions is None:
+        handling = read_transfer(aml_path)
+        client = None
+        if (cartesian_actions is None and not handling and isinstance(request, str)
+                and len(request) <= 12000 and re.search(r'末端|法兰|\btcp\b|\bend[- ]effector\b|\bflanges?\b', request, re.I)):
+            tools = read_json(Path(scene_dir)/'assembly_checks.json').get('robotcell_tool_frames', {})
+            if tools:
+                note('Agent 根据当前 AML 的末端框架审查本次运动要求')
+                client = author_factory(GenerationControl()).client
+                review = review_manual_motion(request, read_json(Path(scene_dir)/'package_manifest.json'),
+                                              mapping_groups(config), tools, client)
+                report['motion_review'] = review
+                if review['status'] != 'ready':
+                    raise SceneError(' '.join(review['questions']) or review['summary'])
+                cartesian_actions = review.get('cartesian_actions')
+        if handling:
+            if cartesian_actions is not None:
+                raise SceneError('工件交接与双法兰接触使用各自的工艺入口。')
+            note('Agent 根据已校准的工位与工艺文本安排同一工件的送料和交接')
+            transfer = WorkpieceTransfer(scene_dir, bound, handling)
+            capability = motion_capability(aml_path, config, bound, request, transfer_devices(handling))
+            write_json(directory/'request.json', {'request': request, 'capability': capability})
+            plan = transfer.position_plan(request, capability, directory, author_factory(GenerationControl()).client)
+            write_json(directory/'motion_plan.json', plan)
+            capability['geometry_steps'] = list(range(len(plan['steps'])))
+        elif cartesian_actions is None:
             capability = motion_capability(aml_path, config, bound, request)
+            config, bound, capability = _joint_motion_mapping(config, bound, capability, scene_dir)
             note('依据 AML 位置 IO 与 MuJoCo 关节限位理解工艺需求')
-            planner = BoundMotionAgent(author_factory(GenerationControl()).client)
+            planner = BoundMotionAgent(client if client is not None else author_factory(GenerationControl()).client)
             plan = planner.plan(request, capability, directory)
         else:
             from .robotcell_cartesian import CartesianMotion
 
+            if any(position_unit(p) == 'mm' for p in bound.targets):
+                raise SceneError('当前末端接触和平移流程需要仅含旋转轴的工位映射。')
             note('从 DAE 末端框架求解关节轨迹并检查实际网格干涉')
             cartesian = CartesianMotion(Path(scene_dir), bound, cartesian_actions, check)
             capability = motion_capability(aml_path, config, bound, request,
@@ -108,6 +163,10 @@ def verify_opcua_motion(aml_path, scene_dir, output, request, *, author_factory,
         check()
         report['stage'] = 'generation'
         program = PLCGenerator(None).generate_bound_motion(config, capability, plan, opcua=True)
+        if transfer:
+            note('预检量化后的导轨、夹具和工件交接位置')
+            transfer.precheck(program['steps'])
+        nodes = bindings(config, program)
         xml = directory/'plc.xml'
         temporary = directory/'.plc.xml.tmp'
         try:
@@ -116,10 +175,13 @@ def verify_opcua_motion(aml_path, scene_dir, output, request, *, author_factory,
         finally:
             temporary.unlink(missing_ok=True)
         report.update(plc_identity_sha256=program['program_hash'], component_ids=program['component_ids'],
-                      bound_component_ids=list(mapping_groups(config)))
-        write_json(directory/'plc_mapping.json', {'namespace':NAMESPACE, 'nodes':bindings(config, program),
+                      mapped_component_ids=list(mapping_groups(config)), opcua_point_count=len(nodes))
+        write_json(directory/'plc_mapping.json', {'namespace':NAMESPACE, 'nodes':nodes,
                                                   'link_valid_slot':program['registers']['link_valid']})
-        write_json(directory/'gates.json', {'xml2st':True, 'io_consistency':True, 'scene_binding':True})
+        gates = {'xml2st':True, 'io_consistency':True, 'scene_binding':True}
+        if transfer:
+            gates['workpiece_precheck'] = True
+        write_json(directory/'gates.json', gates)
         if generate_only:
             report.update(status='generated', stage='complete')
             return report
@@ -138,10 +200,12 @@ def verify_opcua_motion(aml_path, scene_dir, output, request, *, author_factory,
                 started = True
                 report['stage'] = 'exchange'
                 note('PLC 扫描驱动模型并核对位置反馈与步序')
-                if cartesian:
-                    count = await server.exchange(program, report['events'], check, frame, cartesian=cartesian)
-                    if len(cartesian.checkpoints) != len(cartesian.actions):
-                        raise RuntimeError('未在 PLC 实收反馈中确认全部末端工艺动作。')
+                if cartesian or transfer:
+                    observer = cartesian or transfer
+                    process = {'transfer': transfer} if transfer else {'cartesian': cartesian}
+                    count = await server.exchange(program, report['events'], check, frame, **process)
+                    if len(observer.checkpoints) != len(observer.actions):
+                        raise RuntimeError('未在 PLC 实收反馈中确认全部工艺动作。')
                 else:
                     count = await server.exchange(program, report['events'], check, frame)
                 report.update(confirmed_feedback_scans=count, unbound_qpos_unchanged=True,
@@ -172,6 +236,8 @@ def verify_opcua_motion(aml_path, scene_dir, output, request, *, author_factory,
                 _leases.pop(key)
         if cartesian:
             report['cartesian'] = cartesian.report()
+        if transfer:
+            report['transfer'] = transfer.report()
         write_json(directory/'test_report.json', report)
     return report
 

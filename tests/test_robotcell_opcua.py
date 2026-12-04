@@ -1,5 +1,6 @@
 """Use a real OPC UA session to verify the model server's typed scan boundary."""
 import asyncio
+import json
 import math
 import socket
 import time
@@ -8,10 +9,12 @@ import mujoco
 import pytest
 
 from src.agent.pipeline import PLCGenerator
-from src.agent.scene_agent.motion_agent import encoded_steps, resolve_devices, validate_plan
+from src.agent.scene_agent import robotcell_cartesian, robotcell_opcua, robotcell_opcua_run
+from src.agent.scene_agent.common import SceneError, read_json, write_json
+from src.agent.scene_agent.motion_agent import encoded_steps, resolve_devices, step_count, validate_plan
 from src.agent.scene_agent.robotcell_io import BoundModel, load_config
 from src.agent.scene_agent.robotcell_opcua import NAMESPACE, RobotCellServer, bindings, write_runtime_manifest
-from src.agent.scene_agent.robotcell_opcua_run import motion_capability
+from src.agent.scene_agent.robotcell_opcua_run import _joint_motion_mapping, motion_capability
 from src.agent.scene_agent.robotcell_trajectory import build_joint_curve
 from test_robotcell_io import small_model
 from test_scene_agent_control import capability, plan
@@ -33,6 +36,32 @@ def test_opcua_program_and_native_manifest_use_the_same_slots(tmp_path):
     assert f"link_valid {program['registers']['link_valid']}\n" in manifest.read_text()
 
 
+def test_opcua_manifest_capacity_counts_control_nodes(tmp_path):
+    config = load_config()
+    axes = [p for p in config['io_list'] if p['name'] in ('rb100_j1_target', 'rb100_j1_actual')]
+    controls = [p for p in config['io_list'] if p['role'] in ('enable', 'feedback_sequence')]
+    config['io_list'] = controls + [
+        {**p, 'name': f"joint_{axis}_{p['role']}", 'source_id': f'joint_{axis}',
+         'address': f'%QW{200 + 2 * axis + offset}'}
+        for axis in range(77) for offset, p in enumerate(axes)
+    ]
+    cap = capability(config)
+    generator = PLCGenerator(None)
+    program = generator.generate_bound_motion(config, cap, plan(cap), opcua=True)
+    manifest = tmp_path/'robotcell_opcua.conf'
+    endpoint = 'opc.tcp://127.0.0.1:14840/robotcell'
+    write_runtime_manifest(manifest, endpoint, config, program)
+    rows = manifest.read_text().splitlines()[3:]
+    assert len(rows) == 256
+    assert rows[-1].endswith(' control/output_sequence')
+
+    cap['geometry_steps'] = [0]
+    program = generator.generate_bound_motion(config, cap, plan(cap), opcua=True)
+    with pytest.raises(ValueError, match=r'at most 256 mapped points \(received 257\)'):
+        write_runtime_manifest(manifest, endpoint, config, program)
+    assert manifest.read_text().splitlines()[3:] == rows
+
+
 def test_opcua_starting_pose_is_encoded_inside_fractional_limits():
     config = load_config()
     cap = capability(config)
@@ -40,6 +69,42 @@ def test_opcua_starting_pose_is_encoded_inside_fractional_limits():
     program = PLCGenerator(None).generate_bound_motion(config, cap, plan(cap), opcua=True)
     assert program['steps'][0]['from_deg']['rb100_j2_target'] == pytest.approx(-139.98)
     assert 'rb100_j2_target := REAL_TO_INT(-6999.0' in program['xml']
+
+
+def test_opcua_linear_axis_uses_mm_and_moves_the_mounted_arm(tmp_path):
+    config = load_config()
+    signal_names = {'rb100_j1_target', 'rb100_j1_actual', 'rb100_enable', 'rb100_feedback_seq'}
+    config['io_list'] = [{**p, 'component_id': 'rail', 'name': p['name'].replace('rb100_', 'rail_')}
+                         for p in config['io_list'] if p['name'] in signal_names]
+    for point in config['io_list']:
+        if 'deg_per_count' in point:
+            del point['deg_per_count']
+            point.update(mm_per_count=.1, source_id='Prismatic.1')
+    target = next(p for p in config['io_list'] if p['role'] == 'target')
+    model = mujoco.MjModel.from_xml_string('''<mujoco><worldbody><body name="carriage">
+        <joint name="rail_slide" type="slide" axis="1 0 0" ref="-1.725352" range="-2.555 .445"/>
+        <geom size=".1"/><body name="arm" pos="0 0 1"/></body></worldbody></mujoco>''')
+    data = mujoco.MjData(model)
+    mujoco.mj_kinematics(model, data)
+    bound = BoundModel(config, model, data, {'carriage': {'component_id': 'rail'}},
+                       [{**target, 'body': 'carriage', 'locked': False}])
+    aml = tmp_path/'rail.aml'
+    aml.write_text('<CAEXFile><InternalElement ID="rail" Name="010GES191"/></CAEXFile>', encoding='utf8')
+    cap = motion_capability(aml, config, bound, '010GES191 +100 mm')
+    request = plan(cap)
+    command = request['steps'][0]['targets'][0]
+    with pytest.raises(ValueError, match='Expected a position in mm'):
+        validate_plan(request, cap)
+    del command['value_deg']
+    command['value_mm'] = 100
+    program = PLCGenerator(None).generate_bound_motion(config, cap, request, opcua=True)
+    assert bound.channels[target['name']]['range_mm'] == pytest.approx([-2555, 445])
+    assert step_count(program['steps'][0], 'to', target) == -16254
+    start = data.body('arm').xpos.copy()
+    for _ in range(30):
+        feedback = bound.advance({target['name']: -16254}, 1/30, enabled={'rail'})
+    assert feedback == {'rail_j1_actual': -16254}
+    assert data.body('arm').xpos - start == pytest.approx([.099952, 0, 0])
 
 
 def test_exchange_pairs_a_plc_echo_with_the_published_sample_it_identifies(monkeypatch):
@@ -190,8 +255,8 @@ def multi_motion(tmp_path):
     points = config['io_list']
     devices = ['robot-a', 'robot-b', 'robot-c']
     config['io_list'] = [{**p, 'name':cid[-1]+'_'+p['name'], 'component_id':cid,
-                          'address':'%QW'+str(int(p['address'][3:])+100*i)}
-                         for i,cid in enumerate(devices) for p in points]
+                          'address':'%QW'+str(int(p['address'][3:])+offset)}
+                         for cid,offset in zip(devices, (0, 100, -36)) for p in points]
     arms = [p for p in config['io_list'] if p['role']=='target']
     owners, records, bodies = {}, [], []
     for i,p in enumerate(arms):
@@ -201,6 +266,8 @@ def multi_motion(tmp_path):
         bodies.append(f'<body name="{body}"><joint name="j{i}" range="-180 180" ref="{i/100}"/><geom size=".1"/></body>')
     model = mujoco.MjModel.from_xml_string('<mujoco><worldbody>'+''.join(bodies)+'</worldbody></mujoco>')
     bound = BoundModel(config, model, mujoco.MjData(model), owners, records)
+    write_json(tmp_path/'body_mapping.json', {'bodies':owners})
+    write_json(tmp_path/'assembly_checks.json', {'joint_records':records})
     aml = tmp_path/'input.aml'
     aml.write_text('<CAEXFile>'+''.join(f'<InternalElement ID="{cid}" Name="Arm_{cid[-1]}"/>' for cid in devices)
                    +'</CAEXFile>',encoding='utf8')
@@ -210,6 +277,46 @@ def multi_motion(tmp_path):
             {'variable':'a_rb100_j1_target', 'mode':'relative', 'value_deg':1},
             {'variable':'b_rb100_j1_target', 'mode':'relative', 'value_deg':-2}]}]}
     return config, bound, cap, request
+
+
+def test_manual_flange_request_reaches_cartesian_planning_without_a_saved_review(multi_motion, tmp_path, monkeypatch):
+    config, bound, _, _ = multi_motion
+    request = '让 Arm_a 的末端法兰触碰 Arm_b 的静止末端法兰。'
+    tools = {cid: {'site': f'tcp_{cid}'} for cid in ('robot-a', 'robot-b')}
+    assembly = tmp_path/'assembly_checks.json'
+    write_json(assembly, {**read_json(assembly), 'robotcell_tool_frames': tools})
+    write_json(tmp_path/'package_manifest.json', {
+        'components': [{'id': f'robot-{label}', 'name': f'Arm_{label}', 'role': {}} for label in 'abc'],
+        'resources': [], 'interfaces': [],
+    })
+    monkeypatch.setattr(robotcell_opcua_run, '_load_aml_bound',
+                        lambda *args: (config, bound, {'aml_sha256': 'aml', 'scene_sha256': 'scene'}))
+    actions = [{'kind': 'touch', 'device': 'robot-a', 'target': 'robot-b'}]
+
+    class Author:
+        def __init__(self):
+            self.client = self
+
+        def chat_completions(self, payload):
+            facts = json.loads(payload['messages'][-1]['content'])
+            assert facts['request'] == request
+            assert facts['components'][1]['tool_frame'] == tools['robot-b']
+            answer = {'status': 'ready', 'summary': '法兰接触', 'questions': [],
+                      'motion_request': request, 'cartesian_actions': actions}
+            return {'choices': [{'message': {'content': json.dumps(answer)}}]}
+
+    def inspect_cartesian(scene, model, proposed, check):
+        assert scene == tmp_path and model is bound
+        assert robotcell_cartesian.validate_cartesian_actions(proposed, tools) == actions
+        raise SceneError('reached Cartesian geometric planning')
+
+    monkeypatch.setattr(robotcell_cartesian, 'CartesianMotion', inspect_cartesian)
+    report = robotcell_opcua_run.verify_opcua_motion(
+        tmp_path/'input.aml', tmp_path, tmp_path/'run', request, author_factory=lambda _: Author(),
+        adapter={}, motion={}, endpoint=robotcell_opcua.ENDPOINT, runtime_web='http://127.0.0.1:18082',
+        manifest=None, generate_only=True)
+    assert report['motion_review']['cartesian_actions'] == actions
+    assert report['stage'] == 'planning' and report['error'] == 'reached Cartesian geometric planning'
 
 
 def test_multi_opcua_one_program_and_manifest_own_all_device_channels(multi_motion, tmp_path):
@@ -224,7 +331,7 @@ def test_multi_opcua_one_program_and_manifest_own_all_device_channels(multi_moti
     assert 'a_rb100_j1_actual) - DINT#50' in xml and 'b_rb100_j1_actual) - DINT#-97' in xml
     assert 'c_rb100_feedback_seq = a_rb100_feedback_seq' in xml
     mapping = bindings(config, program)
-    assert len(mapping) < 128 and len({b['slot'] for b in mapping}) == len(mapping)
+    assert len(mapping) == 85 and len({b['slot'] for b in mapping}) == len(mapping)
     assert [b['node'] for b in mapping if b['direction']=='input'][-3:] == [
         'io/'+prefix+'_rb100_feedback_seq' for prefix in 'abc']
     assert list(program['registers']['echo_sequences']) == ['robot-a','robot-b','robot-c']
@@ -232,6 +339,34 @@ def test_multi_opcua_one_program_and_manifest_own_all_device_channels(multi_moti
     manifest = tmp_path/'robotcell_opcua.conf'
     write_runtime_manifest(manifest, 'opc.tcp://127.0.0.1:14840/robotcell', config, program)
     assert manifest.read_text().splitlines()[-1].endswith(' control/output_sequence')
+
+
+def test_oversized_station_maps_the_requested_devices_without_changing_the_scene(multi_motion, tmp_path, monkeypatch):
+    config, bound, cap, request = multi_motion
+    assert robotcell_opcua.motion_point_count(config) == 85
+    monkeypatch.setattr(robotcell_opcua, 'MAX_MAPPED_POINTS', 80)
+
+    selected_config, selected_bound, selected_cap = _joint_motion_mapping(config, bound, cap, tmp_path)
+    selected = set(request['component_ids'])
+    assert selected_config['io_list'] == [p for p in config['io_list'] if p['component_id'] in selected]
+    assert {p['component_id'] for p in selected_cap['joints']} == selected
+    assert {p['component_id'] for p in cap['joints']} == {*selected, 'robot-c'}
+    assert selected_bound.model is bound.model and selected_bound.data is bound.data
+    assert all(channel == bound.channels[name] for name, channel in selected_bound.channels.items())
+
+    program = PLCGenerator(None).generate_bound_motion(selected_config, selected_cap, request, opcua=True)
+    nodes = bindings(selected_config, program)
+    assert len(nodes) == robotcell_opcua.motion_point_count(selected_config) == 64
+    omitted = {int(p['address'][3:]) for p in config['io_list'] if p['component_id'] not in selected}
+    assert not omitted & ({node['slot'] for node in nodes} | {program['registers']['link_valid']})
+    unreserved = PLCGenerator(None).generate_bound_motion(
+        {**selected_config, 'reserved_slots':[]}, selected_cap, request, opcua=True)
+    assert unreserved['registers']['mode'] in omitted
+    assert unreserved['program_hash'] != program['program_hash']
+
+    monkeypatch.setattr(robotcell_opcua, 'MAX_MAPPED_POINTS', 63)
+    with pytest.raises(SceneError, match='64 个 OPC UA 点位'):
+        _joint_motion_mapping(config, bound, cap, tmp_path)
 
 
 def test_multi_plan_does_not_drop_a_named_device_or_accept_an_extra_one(multi_motion):

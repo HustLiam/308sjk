@@ -36,8 +36,15 @@
     window.dispatchEvent(new CustomEvent('device-scene-selected',{detail:source}));
   }
   const phaseNames={draft:'待生成',generating:'生成中',editing:'调整中',build:'构建中',check:'检查中',freeze:'冻结中',testing:'测试中',revalidate:'组件复查中',stopping:'停止中',ready:'已生成',failed:'失败',cancelled:'已停止',interrupted:'已中断'};
-  Object.assign(phaseNames,{importing:'导入资源中',preparing_robotcell:'审查与装配中',verifying_robotcell:'组件 IO 检验中',moving_robotcell:'OPC UA 运动验证中',reviewing_station:'工位布局审查中',assembling_station:'工位装配审查中'});
+  Object.assign(phaseNames,{importing:'导入资源中',preparing_robotcell:'审查与装配中',verifying_robotcell:'组件 IO 检验中',moving_robotcell:'OPC UA 运动验证中',reviewing_station:'工位审查中',assembling_station:'工位装配审查中'});
   const stationStatuses={awaiting_layout_approval:'布局待确认',needs_clarification:'工位输入待澄清',blocked:'工位审查未通过',assembled:'工位已装配'};
+  function stationReviewStatus(review){
+    if(review.stage==='post_build_review'){
+      if(review.status==='needs_clarification')return '工艺待澄清';
+      if(review.status==='blocked')return '工艺审查未通过';
+    }
+    return stationStatuses[review.status];
+  }
   const fileNames={'input.aml':'设备 AML','device_ir.json':'DeviceIR','task.json':'任务清单','patch.json':'局部修改补丁','scene.xml':'MuJoCo 模型 XML','scene.physical.json':'设备场景 JSON','io_map.json':'AML IO 绑定','assembly_checks.json':'装配检查报告','behavior_checks.json':'设备行为报告','model.freeze.json':'模型冻结清单'};
   Object.assign(fileNames,{'simulation_tests.json':'生成的仿真测试脚本','simulation_test_results.json':'仿真测试模块结果','robot_io_rules.json':'六轴 IO 绑定校验规则','test_safety.json':'测试防碰撞预检'});
   Object.assign(fileNames,{'verification_parameters.json':'模型校验参数 JSON','io_test.xml':'OpenPLC IO 测试程序','plc_test_contract.json':'PLC 测试通道配置'});
@@ -314,7 +321,10 @@
     $('ds-robotcell-local').disabled=busy||!current?.robotcell_setup?.can_verify||!!current?.station_setup?.multi_io;
     $('ds-robotcell-live').disabled=busy||!current?.robotcell_setup?.can_verify||!!current?.station_setup?.multi_io||!$('ds-robotcell-confirm').checked;
     const motion=current?.robotcell_setup?.motion;
-    $('ds-robotcell-motion-run').disabled=busy||!current?.robotcell_setup?.can_verify||!motion?.configured||!$('ds-robotcell-motion-request').value.trim();
+    const recheck=current?.station_setup?.can_recheck_motion;
+    const motionRun=$('ds-robotcell-motion-run');
+    motionRun.disabled=busy||!(recheck||current?.robotcell_setup?.can_verify&&motion?.configured)||!$('ds-robotcell-motion-request').value.trim();
+    motionRun.textContent=recheck?'重新审查工艺':'生成 PLCopen 并运行验证';
     $('ds-motion-stop').hidden=motion?.status!=='running';
     $('ds-motion-stop').disabled=working||current?.phase==='stopping';
     $('ds-motion-replay').disabled=busy||!!motionPresentation?.playing;
@@ -435,11 +445,13 @@
     const changed=current?.id!==record?.id;if(changed){reviewSelection.clear();reviewContext=null;$('ds-results-dialog').close();$('ds-review-dialog').close();$('ds-review-search').value='';$('ds-review-filter').value='all';playing=false;replay=null;resultKey='';componentKey='';$('ds-aml').value='';$('ds-edit-request').value='';$('ds-replay-time').value=0;$('ds-replay-clock').textContent='0.00 s';$('ds-play').textContent='播放测试回放';}
     if(changed){testSelection.clear();testModulesKey='';testReplayVersion++;$('ds-test-replay').value='';$('ds-test-signals').textContent='';$('ds-robotcell-confirm').checked=false;$('ds-package-audit').open=false;$('ds-resource-tools').open=false;}
     if(changed){visibilityMode='only';visibleComponents=null;visibilityModel='';$('ds-component-search').value='';if(viewer)viewer.reset();}
-    const previouslyReady=current?.scene_ready;
+    const previouslyReady=current?.scene_ready,previouslyRecheck=current?.station_setup?.can_recheck_motion;
     current=record;if(current)localStorage.setItem('device-scene-task',current.id);else localStorage.removeItem('device-scene-task');
     if(changed){$('ds-robotcell-motion-request').value=current?.robotcell_setup?.motion?.request||'';$('ds-robotcell-motion').open=false;}
-    const motionRequest=current?.station_setup?.review?.motion_request;
-    if((changed||!previouslyReady&&current?.scene_ready)&&typeof motionRequest==='string'&&!$('ds-robotcell-motion-request').value){
+    const motionRequest=current?.station_setup?.review?.motion_request||
+      (current?.station_setup?.can_recheck_motion?current.request:'');
+    const newlyReviewable=!previouslyRecheck&&current?.station_setup?.can_recheck_motion;
+    if((changed||!previouslyReady&&current?.scene_ready||newlyReviewable)&&typeof motionRequest==='string'&&!$('ds-robotcell-motion-request').value){
       $('ds-robotcell-motion-request').value=motionRequest;
     }
     const autoRun=current?.station_setup?.run_motion&&current.phase==='moving_robotcell'&&current.robotcell_setup?.motion?.run;
@@ -483,7 +495,7 @@
       $('ds-pipeline').textContent=current.robotcell_input==='embedded'?'已有 IO 的 AML → 资源装配 → 组件 IO 检验':(current.robotcell_input==='model'?'DAE 关节模型':'原始 AML')+' → 标准 AML → MuJoCo 装配 → 组件 IO 检验';
     }
     if(current.station_setup){
-      $('ds-status').textContent=current.busy?(phaseNames[current.phase]||'处理中'):stationStatuses[current.station_setup.review.status]||'工位审查未完成';
+      $('ds-status').textContent=current.busy?(phaseNames[current.phase]||'处理中'):stationReviewStatus(current.station_setup.review)||'工位审查未完成';
       $('ds-pipeline').hidden=false;
       $('ds-pipeline').textContent=(current.station_setup.source_mode==='dae'?'DAE 设备模型':'已有 AML')+' → 工位布局审查 → MuJoCo 装配 → OPC UA 工艺验证';
     }
@@ -499,9 +511,9 @@
     $('ds-empty').textContent=current.busy?'正在构建设备场景，可在下方查看进度':current.parse_only?'AML 已解析，请点击“生成设备场景”':'模型尚未生成，请查看组件检查或错误记录';
     if(!showAssembly&&viewer?.source)viewer.reset();
     if(!showAssembly&&current.station_setup){
-      const status=current.station_setup.review.status;
-      $('ds-empty').textContent=current.busy?'正在核对工位来源与布局…':stationStatuses[status]||'工位审查未完成';
-      if(!current.busy){const review=element('button','查看布局审查');review.type='button';review.onclick=openStationReview;$('ds-empty').append(review);}
+      const review=current.station_setup.review;
+      $('ds-empty').textContent=current.busy?'正在核对工位来源与布局…':stationReviewStatus(review)||'工位审查未完成';
+      if(!current.busy){const button=element('button','查看工位审查');button.type='button';button.onclick=openStationReview;$('ds-empty').append(button);}
     }else if(!current.busy&&current.resource_preview_issue){
       $('ds-empty').textContent=current.resource_preview_issue.message;
       const reopen=element('button','导入完整 AML 资源包');reopen.type='button';
@@ -571,13 +583,38 @@
     section.dataset.key=key;result.replaceChildren();actions.replaceChildren();
     if(!station)return;
     const {review,layout}=station;
-    const status=current.busy?phaseNames[current.phase]||'处理中':stationStatuses[review.status]||'审查未完成';
+    const postBuild=review.stage==='post_build_review';
+    $('ds-station-review-open').textContent=postBuild?'查看工艺审查':'查看布局审查';
+    $('ds-station-review-title').textContent=postBuild?'装配与工艺审查':'工位布局与装配审查';
+    const status=current.busy?phaseNames[current.phase]||'处理中':stationReviewStatus(review)||'审查未完成';
     result.append(element('p',[status,review.summary].filter(Boolean).join(' · ')));
     const origins={agent_proposal:'Agent 提出的隔离仿真布局',source_aml:'采用 AML 声明的位姿与安装关系',supplied:'采用输入中指定的位姿与安装关系'};
     if(station.layout_origin)result.append(element('p',origins[station.layout_origin]||station.layout_origin,'device-help'));
     if(station.motion_notice)result.append(element('p',station.motion_notice,'device-help'));
     for(const message of [...(review.questions||[]),...(review.errors||[])]){
       result.append(element('p',typeof message==='string'?message:message.message||JSON.stringify(message),'device-help'));
+    }
+    const installation=review.tool_installations;
+    if(installation?.checks?.length){
+      const details=element('details'),items=element('ul');
+      const passed=installation.checks.filter(check=>check.passed).length;
+      details.append(element('summary',`末端随动与停放检查 ${passed}/${installation.checks.length} 项通过`),items);
+      for(const check of installation.checks){
+        const line=element('li');
+        line.append(componentReference(check.component_id,check.component),
+          ` · ${check.expected==='stationary'?'保持原位':'随安装轴运动'} · ${check.passed?'通过':'需核对'}`);
+        items.append(line);
+      }
+      result.append(details);
+    }
+    if(installation?.offsets_without_source_frame?.length){
+      const missing=element('ul');
+      for(const part of installation.offsets_without_source_frame){
+        const line=element('li');
+        line.append(componentReference(part.component_id,part.component),' · 缺少一侧安装坐标');
+        missing.append(line);
+      }
+      result.append(missing);
     }
     if(layout?.placements?.length){
       if(layout.name)result.append(element('strong',layout.name));
@@ -660,7 +697,11 @@
     if(verification.error)host.append(element('p',verification.error,'device-error'));
   }
   function renderRobotCellMotion(setup){
-    const motion=setup?.motion,visible=!!(motion&&(setup.can_verify||motion.status!=='not_run'));
+    const motion=setup?.motion,station=current?.station_setup;
+    const review=station?.review;
+    const awaitingReview=current?.scene_ready&&setup?.binding?.status==='bound'&&review?.stage==='post_build_review'&&
+      ['needs_clarification','blocked'].includes(review.status);
+    const visible=!!(motion&&(setup.can_verify||motion.status!=='not_run'||awaitingReview));
     $('ds-robotcell-motion').hidden=!visible;
     $('ds-robotcell-motion-open').hidden=!visible;
     $('ds-motion-monitor').hidden=!visible;
@@ -671,6 +712,11 @@
     const stages={binding:'关节绑定',planning:'工艺规划',generation:'代码生成',deployment:'编译与部署',exchange:'OPC UA 指令与反馈',complete:'验证完成'};
     const parts=[motion.status==='not_run'?(motion.configured?'尚未运行':'工作台尚未配置专用 OPC UA 测试环境'):
       motion.status==='running'?motion.stage||'正在运行':statuses[motion.status]||motion.status];
+    if(awaitingReview&&motion.status==='not_run'){
+      parts[0]='装配与 IO 绑定已通过';
+      parts.push(stationReviewStatus(review),station.can_recheck_motion?'可在此重新审查工艺':'请查看工艺审查');
+      if(station.can_recheck_motion&&station.run_motion)parts.push('工艺复核通过后自动接续运动验证');
+    }
     if(motion.status==='failed'&&stages[motion.stage])parts.push(stages[motion.stage]);
     if(motion.confirmed_feedback_scans)parts.push(`PLC 已核对 ${motion.confirmed_feedback_scans} 个反馈采样`);
     if(motion.inactive_qpos_unchanged&&motion.bound_component_ids?.length>motion.component_ids?.length)parts.push('未选设备保持初始关节位置');
@@ -735,20 +781,34 @@
     fields.push(verdict);
     if(lag>0&&matched!==null)fields.push(`回响落后 ${lag} 个反馈序号`);
     host.append(element('p',fields.join(' · ')));
+    if(sample.transfer){
+      const holders={stock:'ST010 料位',input_gripper:'上料抓具',fixture:'ST030 定位夹具',output_gripper:'取件抓具'};
+      const part=sample.transfer;
+      const pose=part.position_m?.map(x=>(x*1000).toFixed(1)).join(', ');
+      host.append(element('p',`仿真工件 · ${holders[part.workpiece_holder]??part.workpiece_holder}${pose?' · XYZ '+pose+' mm':''}`));
+    }
     if(enables.length)host.append(element('p',enables.map(([id,enable])=>`${deviceName(id)} 使能 ${enable} / 回响 #${echoes?.[id]||'—'}`).join(' · '),'device-help'));
-    host.append(element('p','当前角取最新 MuJoCo 采样。对账两列都用 PLC 回响序号，运动中其角度可能早于当前角。','device-help'));
+    const linear=targets.some(point=>Number.isFinite(point.mm_per_count));
+    host.append(element('p','当前位置取最新 MuJoCo 采样。对账两列使用同一个 PLC 回响序号。','device-help'));
     const sourceKey=point=>JSON.stringify([point.component_id,point.source_file,point.source_id]);
     const actuals=new Map(setup.signals.filter(point=>point.role==='actual').map(point=>[sourceKey(point),point]));
-    const value=(count,point)=>Number.isFinite(count)&&Number.isFinite(point?.deg_per_count)?`${(count*point.deg_per_count).toFixed(3)}° / ${count}`:null;
+    const value=(count,point)=>{
+      const scale=point?.mm_per_count??point?.deg_per_count;
+      const unit=point?.mm_per_count!==undefined?' mm':'°';
+      return Number.isFinite(count)&&Number.isFinite(scale)?`${(count*scale).toFixed(3)}${unit} / ${count}`:null;
+    };
     const rows=targets.map(point=>{
       const joint=setup.joint_bindings[point.name],actual=actuals.get(sourceKey(point));
-      const qpos=sample.qpos_rad?.[point.name],componentEcho=echoes?.[point.component_id]??echo;
+      const slide=point.mm_per_count!==undefined,componentEcho=echoes?.[point.component_id]??echo;
+      const qpos=(slide?sample.qpos_m:sample.qpos_rad)?.[point.name];
+      const position=Number.isFinite(qpos)?(qpos*(slide?1000:180/Math.PI)).toFixed(3)+(slide?' mm':'°'):null;
       const device=multi?[deviceName(point.component_id)]:[];
       return [...device,joint?.source_joint||point.source_id,`${point.name} / ${actual?.name||'—'}`,
-        value(sample.targets_counts?.[point.name],point),Number.isFinite(qpos)?(qpos*180/Math.PI).toFixed(3)+'°':null,
+        value(sample.targets_counts?.[point.name],point),position,
         value(sample.plc_feedback_reference?.[actual?.name],actual),componentEcho?value(sample.plc_observed_feedback?.[actual?.name],actual):null];
     });
-    table(host,[...(multi?['设备']:[]),'关节','目标 / 反馈信号','PLC 目标（° / 计数）','MuJoCo 当前角','同序号仿真发回（° / 计数）','同序号 PLC 实收（° / 计数）'],rows);
+    const unit=linear?'位置':'°';
+    table(host,[...(multi?['设备']:[]),'关节','目标 / 反馈信号',`PLC 目标（${unit} / 计数）`,linear?'MuJoCo 当前位置':'MuJoCo 当前角',`同序号仿真发回（${unit} / 计数）`,`同序号 PLC 实收（${unit} / 计数）`],rows);
   }
   function motionURL(run,replay=false,after=0){return '/api/device-scene/robotcell-motion-frame?'+qs({task:current.id,run,...(replay?{replay:1}:{after})});}
   function syncRobotCellMotion(motion){
@@ -1195,7 +1255,17 @@
   $('ds-robotcell-motion-request').oninput=controls;
   $('ds-robotcell-motion-form').onsubmit=async event=>{
     event.preventDefault();
-    const accepted=await post('robotcell-motion',{request:$('ds-robotcell-motion-request').value.trim()},result=>{
+    const request=$('ds-robotcell-motion-request').value.trim();
+    if(current?.station_setup?.can_recheck_motion){
+      const accepted=await post('recheck-station-motion',{request},result=>{
+        stationSubmitted=result.station_setup?.run_motion?result.id:null;
+      });
+      if(!accepted){
+        const status=$('ds-robotcell-motion-status');status.textContent=$('ds-error').textContent;status.classList.add('device-error');
+      }
+      return;
+    }
+    const accepted=await post('robotcell-motion',{request},result=>{
       launchedMotion=result.id+':'+result.robotcell_setup.motion.run;
       findingFocus=null;visibilityMode='all';
       $('ds-motion-observed').open=true;

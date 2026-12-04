@@ -325,7 +325,6 @@ class SceneWorkbench:
 
     def _start_station(self,record,folder,inputs,*,layout=None,approved=False):
         from .robotcell_station_workflow import build_station_task
-        from .resource_workflow import persist_source
 
         ident=record['id']
         def run():
@@ -336,28 +335,64 @@ class SceneWorkbench:
                 request=record['request'],layout=layout,client=self._review_client(),progress=progress,
                 preview=self.assembly_publisher(ident),require_layout_approval=inputs['require_layout_approval'],
                 layout_approved=approved)
-            self.control.check()
-            review=result['review'];manifest=result.get('report')
-            messages={'awaiting_layout_approval':'工位布局待确认，请查看布局依据和方案',
-                      'needs_clarification':'工位输入需要澄清，请查看布局审查',
-                      'blocked':'工位审查未通过，请查看布局审查'}
-            if review.get('status')!='assembled':
-                progress(messages.get(review.get('status'),'工位审查已结束，请查看检查结果'))
-                return
-            if not manifest or not manifest.get('assembly',{}).get('compiled'):
-                raise SceneWebError('工位装配未完成，请查看装配与资源证据',layer='resource_import')
-            scene=folder/record['scene_kind']
-            persist_source(folder,scene)
-            points=(manifest.get('robotcell_position_io') or {}).get('io_list',[])
-            owners={point['component_id'] for point in points if point.get('role')=='target'}
-            fields={'preview_revision':record['preview_revision']+1,'station_multi_io':len(owners)>1}
-            if points:fields.update(robotcell=True,robotcell_input='station')
-            self._update(ident,**fields)
-            progress('工位场景已装配，可查看 IO 绑定和工艺运动验证')
-            if record.get('station_run_motion'):
-                self._run_station_motion(ident,review.get('motion_request'))
+            self._finish_station_review(record,folder,result,progress)
 
         self._start(record,'assembling_station' if approved else 'reviewing_station',run)
+
+    def recheck_station_motion(self,data):
+        from .robotcell_station_workflow import can_review_assembled_station,review_assembled_station
+
+        ident,revision=data.get('task'),data.get('revision')
+        request=data.get('request')
+        if not isinstance(request,str) or not request.strip() or len(request)>12000:
+            raise SceneWebError('请填写待重新审查的工艺要求，最多 12000 字')
+        with self.lock:
+            record=self._record(ident)
+            folder=self.directory(ident)
+            if type(revision) is not int or revision!=record['revision'] or self.active or record['busy']:
+                raise SceneWebError('场景版本已更新或正在处理，请刷新后重试',409)
+            review_path=folder/'station_review.json'
+            if (not record.get('station_task') or not review_path.is_file()
+                    or not can_review_assembled_station(read_json(review_path))):
+                raise SceneWebError('当前工位没有等待复核的已装配工艺',409)
+            record['request']=request.strip()
+
+            def run():
+                progress=lambda message:self._log(ident,message)
+                progress('Agent 重新审查当前工艺，复用已绑定工位')
+                result=review_assembled_station(folder,record['request'],client=self._review_client())
+                self._finish_station_review(record,folder,result,progress)
+
+            self._start(record,'reviewing_station',run)
+            return self.state(ident)
+
+    def _finish_station_review(self,record,folder,result,progress):
+        from .resource_workflow import persist_source
+        from .robotcell_station_workflow import can_review_assembled_station
+
+        self.control.check()
+        ident=record['id']
+        review=result['review'];manifest=result.get('report')
+        messages={'awaiting_layout_approval':'工位布局待确认，请查看布局依据和方案',
+                  'needs_clarification':'工位输入需要澄清，请查看布局审查',
+                  'blocked':'工位审查未通过，请查看布局审查'}
+        if can_review_assembled_station(review):
+            messages.update(needs_clarification='工艺待澄清，装配和 IO 绑定已通过',
+                            blocked='工艺审查未通过，请查看 OPC UA 运动验证中的审查意见')
+        if review.get('status')!='assembled':
+            progress(messages.get(review.get('status'),'工位审查已结束，请查看检查结果'))
+            return
+        if not manifest or not manifest.get('assembly',{}).get('compiled'):
+            raise SceneWebError('工位装配未完成，请查看装配与资源证据',layer='resource_import')
+        persist_source(folder,folder/record['scene_kind'])
+        points=(manifest.get('robotcell_position_io') or {}).get('io_list',[])
+        owners={point['component_id'] for point in points if point.get('role')=='target'}
+        fields={'preview_revision':record['preview_revision']+1,'station_multi_io':len(owners)>1}
+        if points:fields.update(robotcell=True,robotcell_input='station')
+        self._update(ident,**fields)
+        progress('工位场景已装配，可查看 IO 绑定和工艺运动验证')
+        if record.get('station_run_motion'):
+            self._run_station_motion(ident,review.get('motion_request'))
 
     def _run_station_motion(self,ident,request):
         from .package_web import robotcell_motion_config
@@ -561,6 +596,7 @@ class SceneWorkbench:
         def run():
             control=self.control
             frames=[];milestones={};indices=None;last_time=None;last_scan=None;captured=0;stride=1
+            capture_all=None
             notes=[]
 
             def progress(message):
@@ -582,14 +618,17 @@ class SceneWorkbench:
                 return pose
 
             def frame(event,bound):
-                nonlocal last_time,last_scan
+                nonlocal last_time,last_scan,capture_all
+                if capture_all is None:
+                    capture_all=(output/'cartesian_plan.json').is_file()
                 sample=motion_sample(event)
                 last_scan=(sample,bound)
-                if event.get('cartesian',{}).get('reached') and event['state'] not in milestones:
+                measurement = event.get('cartesian') or event.get('transfer') or {}
+                if measurement.get('reached') and event['state'] not in milestones:
                     milestones[event['state']]=capture(sample,bound)
                     last_time=event['t_s']
                     return
-                if cartesian_actions or last_time is None or event['t_s']-last_time>=.099:
+                if capture_all or last_time is None or event['t_s']-last_time>=.099:
                     last_time=event['t_s'];capture(sample,bound)
 
             try:
@@ -982,6 +1021,8 @@ class SceneWorkbench:
                 if motion['status']=='running':motion['stage']=progress[1]
         result['resource_library']=ResourceLibrary(self.root/'resource_library').entries()
         if record.get('station_task'):
+            from .robotcell_station_workflow import can_review_assembled_station
+
             review_path=folder/'station_review.json';layout_path=folder/'station_layout.json'
             review=read_json(review_path) if review_path.is_file() else {}
             layout=read_json(layout_path) if layout_path.is_file() else None
@@ -995,6 +1036,8 @@ class SceneWorkbench:
                 'approved_sha256':record.get('station_layout_approved_sha256'),
                 'layout_origin':sources.get('layout_origin'),'devices':devices,
                 'multi_io':bool(record.get('station_multi_io')),'run_motion':bool(record.get('station_run_motion')),
+                'can_recheck_motion':bool(result.get('robotcell_setup',{}).get('can_verify')
+                                          and can_review_assembled_station(review)),
                 'motion_notice':record.get('station_motion_notice')}
             if result.get('robotcell_setup') and review.get('status')!='assembled':
                 result['robotcell_setup']['can_verify']=False

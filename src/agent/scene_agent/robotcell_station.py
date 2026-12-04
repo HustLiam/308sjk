@@ -27,6 +27,24 @@ def _uuid(*parts):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, '308sjk.robotcell.station/1/' + '/'.join(parts)))
 
 
+def station_device_ordinals(package):
+    """Recover original DAE input numbers from the authored IDs after AML reimport."""
+    hashes = {row['path']: row['sha256'] for row in package['resources']}
+    ordinals = {}
+    for interface in package['interfaces']:
+        if interface['class'] != COLLADA_PATH:
+            continue
+        source = unquote(interface['attributes'].get('refURI', {}).get('value', ''))
+        if not source.startswith('models/source_') or source not in hashes:
+            continue
+        cid = interface['component_id']
+        for ordinal in range(1, len(package['components'])):
+            if _uuid(f'device_{ordinal:02d}', source, hashes[source]) == cid:
+                ordinals[cid] = ordinal
+                break
+    return ordinals
+
+
 def _bounds(nodes, meshes):
     mesh_bounds = {}
     for key, mesh in meshes.items():
@@ -73,7 +91,7 @@ def _inspect(model_paths, aliases):
         roots = {node['id'] for node in nodes if node['parent'] is None}
         name = next((node['name'] for node in nodes if node['parent'] in roots and node['name']), path.stem)
         raw = [node['joint'] for node in nodes if node.get('joint')]
-        choices = _source_joint_choices(raw, importer.defaulted_joint_initials)
+        choices = _source_joint_choices(raw, importer.defaulted_joint_initials, allow_linear=True)
         joints = [{**row, 'source_file': f"{prefix}/{row['source_file']}"} for row in choices]
         relative = resources.relative(path)
         source_file = f'{prefix}/{relative}'

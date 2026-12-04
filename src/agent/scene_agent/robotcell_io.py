@@ -24,6 +24,27 @@ from .plc_test import PlcTestTransport, save_harness
 DEFAULT_PROFILE = Path(__file__).resolve().parents[3] / 'examples/robotcell/010RB_100.io.json'
 MODEL_IO_TEXT = '308sjk_robotcell_position_io'
 MODEL_IO_REPORT = 'robotcell_io_bindings.json'
+DEFAULT_MAX_SPEED_MM_S = 250.0
+
+
+def position_unit(point):
+    return 'mm' if 'mm_per_count' in point else 'deg'
+
+
+def position_scale(point):
+    return point[position_unit(point) + '_per_count']
+
+
+def position_from_qpos(value, unit):
+    return value * 1000. if unit == 'mm' else math.degrees(value)
+
+
+def position_to_qpos(value, unit):
+    return value / 1000. if unit == 'mm' else math.radians(value)
+
+
+def position_speed(motion, unit):
+    return motion.get('max_speed_mm_s', DEFAULT_MAX_SPEED_MM_S) if unit == 'mm' else motion['max_speed_deg_s']
 
 
 def read_json(path):
@@ -85,13 +106,18 @@ def validate_mapping(config, *, allow_multiple=False):
         roles.setdefault(device, []).append(role)
         allowed = {'name', 'role', 'dir', 'type', 'address', 'component_id'}
         if role in ('target', 'actual'):
-            allowed.update(('source_file', 'source_id', 'deg_per_count'))
+            if ('mm_per_count' in p) == ('deg_per_count' in p):
+                raise ValueError('Expected one joint position scale')
+            unit = position_unit(p)
+            if unit == 'mm' and not allow_multiple:
+                raise ValueError('Linear-axis IO requires the RobotCell OPC UA station')
+            allowed.update(('source_file', 'source_id', unit + '_per_count'))
             key = (p['component_id'], p['source_file'], p['source_id'])
             if not all(isinstance(k, str) and k for k in key):
                 raise ValueError('Invalid device/source joint')
-            scale = p['deg_per_count']
+            scale = position_scale(p)
             if type(scale) not in (int, float) or not math.isfinite(scale) or scale <= 0:
-                raise ValueError('Invalid angle scale')
+                raise ValueError('Invalid joint position scale')
             if role in bindings.setdefault(key, {}):
                 raise ValueError('Duplicate joint binding')
             bindings[key][role] = p
@@ -104,7 +130,8 @@ def validate_mapping(config, *, allow_multiple=False):
     for pair in bindings.values():
         if set(pair) != {'target', 'actual'}:
             raise ValueError('Each joint needs target and actual IO')
-        if pair['target']['deg_per_count'] != pair['actual']['deg_per_count']:
+        target, actual = pair['target'], pair['actual']
+        if position_unit(target) != position_unit(actual) or position_scale(target) != position_scale(actual):
             raise ValueError('Target and feedback encoding must match')
     return config
 
@@ -114,10 +141,10 @@ def validate(config, *, allow_multiple=False):
     adapter, motion = config['adapter'], config['motion']
     if set(adapter) != {'cycle_hz', 'command_timeout_s', 'scene_dir', 'runtime'}:
         raise ValueError('Invalid adapter settings fields')
-    if set(motion) != {'max_speed_deg_s'}:
+    if not {'max_speed_deg_s'} <= set(motion) <= {'max_speed_deg_s', 'max_speed_mm_s'}:
         raise ValueError('Invalid model motion settings fields')
-    for values, key in ((adapter, 'cycle_hz'), (adapter, 'command_timeout_s'), (motion, 'max_speed_deg_s')):
-        value = values[key]
+    rates = {'cycle_hz': adapter['cycle_hz'], 'command_timeout_s': adapter['command_timeout_s'], **motion}
+    for key, value in rates.items():
         if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
             raise ValueError('Invalid ' + key)
     runtime = adapter['runtime']
@@ -185,12 +212,14 @@ class BoundModel:
             if bid < 0 or model.body_jntnum[bid] != 1:
                 raise ValueError('Missing/ambiguous MuJoCo joint: ' + p['name'])
             jid = int(model.body_jntadr[bid])
-            if model.jnt_type[jid] != mujoco.mjtJoint.mjJNT_HINGE or not model.jnt_limited[jid]:
-                raise ValueError('Expected a limited hinge joint')
+            unit = position_unit(p)
+            kind = mujoco.mjtJoint.mjJNT_SLIDE if unit == 'mm' else mujoco.mjtJoint.mjJNT_HINGE
+            if model.jnt_type[jid] != kind or not model.jnt_limited[jid]:
+                raise ValueError('Expected a limited joint with matching position units: ' + p['name'])
             qadr, dadr = int(model.jnt_qposadr[jid]), int(model.jnt_dofadr[jid])
-            limits = np.degrees(model.jnt_range[jid])
-            counts = [math.ceil(limits[0] / p['deg_per_count'] - 1e-7),
-                      math.floor(limits[1] / p['deg_per_count'] + 1e-7)]
+            limits = model.jnt_range[jid] * 1000. if unit == 'mm' else np.degrees(model.jnt_range[jid])
+            scale = position_scale(p)
+            counts = [math.ceil(limits[0] / scale - 1e-7), math.floor(limits[1] / scale + 1e-7)]
             if not -32768 <= counts[0] <= counts[1] <= 32767:
                 raise ValueError('Model joint range exceeds signed INT16 encoding')
             if p['role'] == 'target':
@@ -199,7 +228,7 @@ class BoundModel:
                 resolved.add(jid)
             channels[p['name']] = {'joint_id': jid, 'jnt_qposadr': qadr, 'jnt_dofadr': dadr,
                 'joint_name': mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, jid),
-                'body': record['body'], 'range_deg': limits.tolist(), 'range_counts': counts}
+                'body': record['body'], 'range_' + unit: limits.tolist(), 'range_counts': counts}
         return channels
 
     @classmethod
@@ -227,15 +256,16 @@ class BoundModel:
                 if type(value) is not int or not p['range'][0] <= value <= p['range'][1]:
                     raise ValueError('Target outside joint range: ' + p['name'])
             changes = []
-            step = math.radians(self.config['motion']['max_speed_deg_s']) * dt
             for p in targets:
                 c = self.channels[p['name']]
-                target = math.radians(values[p['name']] * p['deg_per_count'])
+                unit = position_unit(p)
+                target = position_to_qpos(values[p['name']] * position_scale(p), unit)
+                step = position_to_qpos(position_speed(self.config['motion'], unit), unit) * dt
                 old = float(self.data.qpos[c['jnt_qposadr']])
-                changes.append((c, old, target-old))
-            largest = max((abs(delta) for _, _, delta in changes), default=0.)
-            ratio = step/largest if coordinated and largest > step else 1.
-            for c, old, delta in changes:
+                changes.append((c, old, target-old, step))
+            ratio = min((step / abs(delta) for _, _, delta, step in changes if abs(delta) > step),
+                        default=1.) if coordinated else 1.
+            for c, old, delta, step in changes:
                 new = old + min(step, max(-step, delta*ratio))
                 self.data.qpos[c['jnt_qposadr']] = new
                 self.data.qvel[c['jnt_dofadr']] = (new - old) / dt
@@ -244,8 +274,8 @@ class BoundModel:
         return self.read_feedback()
 
     def read_feedback(self):
-        return {p['name']: round(math.degrees(float(self.data.qpos[self.channels[p['name']]['jnt_qposadr']]))
-                                / p['deg_per_count']) for p in self.feedback}
+        return {p['name']: round(position_from_qpos(float(self.data.qpos[self.channels[p['name']]['jnt_qposadr']]),
+                                                  position_unit(p)) / position_scale(p)) for p in self.feedback}
 
 
 def compiled_position_io(model):

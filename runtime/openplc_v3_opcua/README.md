@@ -4,6 +4,8 @@
 
 位置点取自装配所用的 AML，节点名为 `io/<AML 变量名>`。验收程序另有 `control/` 节点，用于运行请求、步序、PLC 已读反馈和程序身份。反馈序号位于输入批次末尾，PLC 扫描序号 `control/output_sequence` 位于输出批次末尾。每批通过同一个 OPC UA 服务请求发送。连通状态在同一会话连续完成两批读写后生效，交换超时或会话丢失后清零。模型按最近一次有效的 PLC 扫描推进，并用自己的 `qpos` 生成反馈。
 
+部署检查和原生硬件层均允许最多 256 个映射点，计入 AML IO 和 `control/` 节点。已有专用实例需使用新版 `hardware_layer.cpp` 重新编译。PLC 内部的 `link_valid` 另占一个槽位。
+
 ## 构建和启动
 
 本机可复用的实例在 `%TEMP%/gcplcua`。新建时使用空的专用目录。以下 PowerShell 命令从仓库根目录运行，需要 `%TEMP%/gcplc3v` 中已经完成 Windows 适配和 MatIEC 构建的便携 OpenPLC v3 模板，包含 `openplc`、`msys64` 和供 Web 使用的 Python 环境 `py`。新实例使用自己的源码、数据库、可执行文件和 MSYS2 工具链。

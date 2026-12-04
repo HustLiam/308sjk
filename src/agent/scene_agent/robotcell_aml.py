@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from .collada_import import ColladaImporter
 from .package_import import inspect_package
 from .resources import PackageResources
-from .robotcell_io import component_id, mapping_groups, validate_mapping
+from .robotcell_io import component_id, mapping_groups, position_from_qpos, position_scale, position_unit, validate_mapping
 
 
 LIBRARY = 'RobotCellPositionIOInterfaceClassLib'
@@ -23,9 +23,11 @@ FIELDS = {
     'Address': 'address',
     'Role': 'role',
     'DegPerCount': 'deg_per_count',
+    'MmPerCount': 'mm_per_count',
     'SourceFile': 'source_file',
     'SourceId': 'source_id',
 }
+SCALE_UNITS = {'DegPerCount': 'deg/count', 'MmPerCount': 'mm/count'}
 REVIEW_PROMPT = (
     '你审查 RobotCell 的自然语言工艺需求以及人工声明的位置 IO。组件、关节限位、初态、'
     '信号和比例均由确定性程序核实，是不可修改的事实。仅评估指定组件的关节空间位置'
@@ -60,7 +62,7 @@ def _embedded_mapping(root):
                     continue
                 point = {'name': interface.get('Name'), 'component_id': owner.get('ID')}
                 for name, value in _attributes(interface).items():
-                    point[FIELDS[name]] = float(value) if name == 'DegPerCount' else value
+                    point[FIELDS[name]] = float(value) if name in SCALE_UNITS else value
                 points.append(point)
     if not points:
         return None
@@ -104,7 +106,7 @@ def _source_capability(path, resources, package, mapping):
         raise ValueError('人工 IO 与源 AML 接口重名：' + '、'.join(conflicts))
     candidates = {}
     for joint in collada_joint_records(path, resources, interfaces):
-        if not joint['locked'] and joint['type'] == 'hinge':
+        if not joint['locked'] and joint['type'] in ('hinge', 'slide'):
             candidates.setdefault((joint['source_file'], joint['source_id']), []).append(joint)
 
     joints = []
@@ -112,19 +114,21 @@ def _source_capability(path, resources, package, mapping):
         if point['role'] != 'target':
             continue
         key = point['source_file'], point['source_id']
-        matches = candidates.get(key, [])
+        unit = position_unit(point)
+        expected_kind = 'slide' if unit == 'mm' else 'hinge'
+        matches = [joint for joint in candidates.get(key, []) if joint['type'] == expected_kind]
         if len(matches) != 1:
-            raise ValueError(f"{point['name']} 无法唯一绑定到该 AML 组件的可动旋转关节：{key[0]} / {key[1]}")
+            raise ValueError(f"{point['name']} 无法唯一绑定到该 AML 组件中单位为 {unit} 的可动关节：{key[0]} / {key[1]}")
         joint = matches[0]
-        lower, upper = (math.degrees(value) for value in joint['range'])
-        initial = math.degrees(joint['initial'])
-        scale = point['deg_per_count']
+        lower, upper = (position_from_qpos(value, unit) for value in joint['range'])
+        initial = position_from_qpos(joint['initial'], unit)
+        scale = position_scale(point)
         if not all(math.isfinite(value / scale) for value in (lower, upper, initial)):
             raise ValueError(f"{point['name']} 的关节参数或 INT16 换算超出支持范围")
         counts = [math.ceil(lower / scale - 1e-7), math.floor(upper / scale + 1e-7)]
         if not -32768 <= counts[0] < counts[1] <= 32767 or not lower - 1e-7 <= initial <= upper + 1e-7:
             raise ValueError(f"{point['name']} 的关节初态、限位或 INT16 编码需要核对")
-        joints.append({'source_id': key[1], 'range_deg': [lower, upper], 'initial_deg': initial})
+        joints.append({'source_id': key[1], f'range_{unit}': [lower, upper], f'initial_{unit}': initial})
     return {'component_id': cid, 'name': device['name'], 'path': device['source'], 'joints': joints}
 
 
@@ -200,9 +204,12 @@ def _merge(root, mapping):
     existing_ids = {element.get('ID') for element in root.iter() if isinstance(element.tag, str)}
     library = ET.Element('InterfaceClassLib', {'Name': LIBRARY})
     family = ET.SubElement(library, 'InterfaceClass', {'Name': INTERFACE})
+    has_linear = any('mm_per_count' in point for point in mapping['io_list'])
     for name in FIELDS:
+        if name == 'MmPerCount' and not has_linear:
+            continue
         ET.SubElement(family, 'Attribute', {'Name': name,
-                     'AttributeDataType': 'xs:double' if name == 'DegPerCount' else 'xs:string'})
+                     'AttributeDataType': 'xs:double' if name in SCALE_UNITS else 'xs:string'})
     library_end = next((index for index, element in enumerate(root)
                         if element.tag in ('RoleClassLib', 'SystemUnitClassLib')), len(root))
     root.insert(library_end, library)
@@ -222,8 +229,8 @@ def _merge(root, mapping):
             for field, key in FIELDS.items():
                 if key in point:
                     attributes = {'Name': field, 'AttributeDataType': 'xs:string'}
-                    if field == 'DegPerCount':
-                        attributes.update(AttributeDataType='xs:double', Unit='deg/count')
+                    if field in SCALE_UNITS:
+                        attributes.update(AttributeDataType='xs:double', Unit=SCALE_UNITS[field])
                     node = ET.SubElement(interface, 'Attribute', attributes)
                     ET.SubElement(node, 'Value').text = str(point[key])
             owner.insert(position, interface)
