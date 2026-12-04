@@ -158,12 +158,23 @@
     <p id="ds-error" class="device-error" role="alert" hidden></p>
     <div class="device-layout">
       <div class="device-main">
-        <section class="card device-model-card"><div class="device-model-head"><div><strong id="ds-title">等待设备场景</strong><button id="ds-settings-open" class="device-settings-entry" type="button" aria-haspopup="dialog" aria-controls="ds-settings">设备导入与场景记录</button><span id="ds-status" class="sr-only" role="status">未生成</span></div></div>
+        <section class="card device-model-card"><div class="device-model-head"><div><strong id="ds-title">等待设备场景</strong><button id="ds-settings-open" class="device-settings-entry" type="button" aria-haspopup="dialog" aria-controls="ds-settings">设备导入与场景记录</button><a id="ds-aml-io-jump" class="asset-link" href="#ds-aml-io" hidden>查看 AML IO</a><button id="ds-download-open" class="device-settings-entry" type="button" data-ds-open="files" aria-haspopup="dialog" aria-controls="ds-results-dialog" hidden>下载产物</button><button id="ds-robotcell-motion-open" class="device-settings-entry" type="button" aria-haspopup="dialog" aria-controls="ds-results-dialog" hidden>OPC UA 运动验证</button><span id="ds-status" class="sr-only" role="status">未生成</span></div></div>
           <details class="device-scene-info"><summary>装配信息与检查说明</summary>
           <div id="ds-metrics" class="device-metrics" hidden></div>
           <p id="ds-pipeline" class="device-help" aria-live="polite" hidden></p>
           <p id="ds-preview-note" class="device-preview-note" hidden></p>
           </details>
+          <section id="ds-motion-monitor" class="device-motion-monitor" aria-labelledby="ds-motion-heading" hidden>
+            <div><h3 id="ds-motion-heading">OPC UA 运动监视</h3><p id="ds-motion-status" role="status"></p>
+              <ol id="ds-motion-checkpoints" aria-label="末端工艺实测结果" hidden></ol>
+            </div>
+            <div class="device-actions">
+              <button id="ds-motion-stop" type="button" class="device-stop" hidden>停止运动</button>
+              <button id="ds-motion-replay" type="button" hidden>回放实测轨迹</button>
+              <button id="ds-motion-code-preview" type="button" disabled>预览 PLCopen XML</button>
+              <a id="ds-motion-code-download" class="asset-link" download hidden>下载 PLCopen XML</a>
+            </div>
+          </section>
           <div class="device-model-workspace">
             <div class="device-model-view">
               <div class="device-viewer-wrap">
@@ -177,6 +188,10 @@
                 <svg id="ds-joint-lines" class="device-joint-lines" aria-hidden="true"></svg><div id="ds-joint-labels" class="device-joint-labels"></div>
                 <section id="ds-joint-preview" class="device-joint-preview" aria-label="关节位置预览" hidden></section>
               </div><div id="ds-empty" class="device-empty">上传 AML，生成面向 PLC 验证的设备模型</div>
+              <section id="ds-finding-location" class="device-finding-location" aria-label="检查项定位" hidden>
+                <div role="status"><strong id="ds-finding-name"></strong><span id="ds-finding-detail"></span></div>
+                <div class="device-finding-actions"><button id="ds-finding-return" type="button">返回检查结果</button><button id="ds-finding-clear" type="button">清除定位</button></div>
+              </section>
               <div class="device-viewer-options">
                 <label id="ds-collision-control" class="device-check device-help" hidden><input id="ds-show-collision" type="checkbox">显示碰撞近似</label>
                 <label class="device-check device-help"><input id="ds-show-mechanism" type="checkbox" checked>显示接口与运动副（XYZ：红 / 绿 / 蓝，运动轴：橙色）</label>
@@ -192,12 +207,22 @@
               </details>
             </section>
           </div>
+          <details id="ds-motion-observed" class="device-motion-observed" hidden>
+            <summary>OPC UA 信号与实收反馈</summary>
+            <p id="ds-motion-transport" class="device-help"></p>
+            <div id="ds-robotcell-motion-sample" class="device-aml-io-table"></div>
+            <div id="ds-robotcell-motion-files" class="device-downloads" aria-label="OPC UA 运动验证产物"></div>
+          </details>
           <p id="ds-stage" class="device-stage" role="status" aria-live="polite"></p>
-          <div class="device-actions"><button id="ds-build" disabled>重建场景</button><button id="ds-check" disabled>检查设备行为</button><button id="ds-revalidate" disabled>重查组件</button><button id="ds-freeze" disabled>构建并冻结设备模型</button><button id="ds-stop" class="device-stop" hidden>停止当前操作</button></div>
+          <div class="device-actions"><button id="ds-station-review-open" type="button" aria-haspopup="dialog" aria-controls="ds-results-dialog" hidden>查看工位布局审查</button><button id="ds-build" disabled>重建场景</button><button id="ds-check" disabled>检查设备行为</button><button id="ds-revalidate" disabled>重查组件</button><button id="ds-freeze" disabled>构建并冻结设备模型</button><button id="ds-stop" class="device-stop" hidden>停止当前操作</button></div>
           <p id="ds-boundary" class="device-help">新组件经人工审批、整机检查通过后才能冻结。PLC 验收单独执行。</p>
         </section>
         <section id="ds-results" class="card device-results" hidden>
           <nav class="device-result-launchers" aria-label="设备场景详情"><button type="button" data-ds-open="library" aria-haspopup="dialog">人工审批</button><button type="button" data-ds-open="checks" aria-haspopup="dialog">检查结果</button><button type="button" data-ds-open="facts" aria-haspopup="dialog">设备与 IO</button><button type="button" data-ds-open="files" aria-haspopup="dialog">产物与记录</button></nav>
+        </section>
+        <section id="ds-aml-io" class="card device-aml-io" aria-labelledby="ds-aml-io-title" hidden>
+          <div class="device-edit-heading"><h3 id="ds-aml-io-title">AML IO</h3><p id="ds-aml-io-status" class="device-help"></p></div>
+          <div id="ds-aml-io-table" class="device-aml-io-table"></div>
         </section>
       </div>
     </div>
@@ -208,6 +233,29 @@
   <div class="asset-dialog-body">
     <p id="ds-settings-error" class="device-error" role="alert" hidden></p>
       <aside class="device-sidebar">
+        <form id="ds-station-form" class="card device-form">
+          <h3>工位装配与工艺验证</h3>
+          <label for="ds-station-source-mode">设备来源</label>
+          <select id="ds-station-source-mode"><option value="dae">独立 COLLADA DAE 模型</option><option value="aml">已有 AML 资源包</option></select>
+          <div id="ds-station-dae-fields" class="device-station-fields">
+            <label for="ds-station-dae-paths">DAE 完整路径（至少两份，每行一个）</label>
+            <textarea id="ds-station-dae-paths" rows="3" required placeholder="D:/项目/机器人/robot.dae&#10;D:/项目/输送线/conveyor.dae"></textarea>
+          </div>
+          <div id="ds-station-aml-fields" class="device-station-fields" hidden>
+            <label for="ds-station-aml-path">AML 完整路径</label>
+            <input id="ds-station-aml-path" type="text" placeholder="D:/项目/工位/AmlDocument.aml">
+            <label for="ds-station-io">人工 IO 地址表（可选）</label>
+            <input id="ds-station-io" type="file" accept=".json,application/json">
+          </div>
+          <p class="device-help">填写后端主机可访问的路径，并保留各文件引用的相对资源目录。</p>
+          <label for="ds-station-request">工位布局与工艺要求</label>
+          <textarea id="ds-station-request" rows="4" maxlength="12000" required placeholder="说明工艺目的、布局和动作顺序。例如三台机械臂在水平面呈三角布置，1 号法兰碰到 2 号后保持，2 号法兰碰到 3 号后保持，3 号末端沿工位 Z 轴向上 100 mm。"></textarea>
+          <div class="device-station-options">
+            <label><input id="ds-station-confirm-layout" type="checkbox"> 布局方案经我确认后再装配</label>
+            <label><input id="ds-station-run-motion" type="checkbox"> 工位审查通过后，在专用 OpenPLC 测试环境运行明确的运动要求</label>
+          </div>
+          <button id="ds-station-prepare" class="primary" type="submit">审查工位布局</button>
+        </form>
         <form id="ds-create-form" class="card device-form">
           <h3>设备与要求</h3>
           <label for="ds-aml-choose" class="sr-only">设备描述 AML</label>
@@ -219,11 +267,38 @@
           </div>
           <label for="ds-request">场景需求</label><textarea id="ds-request" rows="4" maxlength="12000" placeholder="描述要构建的设备、布局和需要验证的行为"></textarea>
           <button id="ds-generate" class="primary" type="submit">重新解析并装配场景</button>
-          <details><summary>从 AML 资源包导入组件</summary>
+          <details><summary>导入完整 AML 资源包（可直接使用已有 IO 的 AML）</summary>
             <label for="ds-package-path">后端主机上的 AML 完整路径</label>
-            <input id="ds-package-path" type="text" placeholder="E:/项目/资源包/AmlDocument.aml">
-            <p class="device-help">单独上传 AML 不会上传关联模型。若 AML 引用外部资源，请填写原始 AML 路径，并保留 DAE、XSD、LogicXML 的相对目录；缺失项会列入检查结果。</p>
+            <input id="ds-package-path" type="text" placeholder="D:/项目/资源包/standard.aml">
+            <p class="device-help">填写设备 AML 或已写入 IO 的 standard.aml 的完整路径，保留 DAE、XSD、LogicXML 的相对目录。下载的装配源包解压后，从 source 目录选择 AML 入口。</p>
+            <label for="ds-package-aliases">资源路径修正 JSON（可选）</label>
+            <textarea id="ds-package-aliases" rows="2" placeholder='{"原相对路径":"实际相对路径"}'></textarea>
+            <p class="device-help">若源包内有 aliases.json，将其中的 JSON 粘贴到这里。</p>
             <button id="ds-package-import" type="button">导入资源并装配</button>
+          </details>
+        </form>
+        <form id="ds-robotcell-form" class="card device-form">
+          <details><summary>从原始 AML 或 DAE 装配 RobotCell</summary>
+            <label for="ds-robotcell-source-kind">来源</label>
+            <select id="ds-robotcell-source-kind"><option value="aml">原始 AML 资源包</option><option value="model">独立 COLLADA DAE 关节模型</option></select>
+            <label id="ds-robotcell-path-label" for="ds-robotcell-path">原始 AML 完整路径</label>
+            <input id="ds-robotcell-path" type="text" placeholder="D:/项目/RobotCell/AmlDocument.aml" required>
+            <p id="ds-robotcell-source-hint" class="device-help">填写后端主机上的路径。关联 DAE、XSD 和行为文件须保留在原资源目录。</p>
+            <label for="ds-robotcell-io">人工 IO 地址表（可选）</label>
+            <input id="ds-robotcell-io" type="file" accept=".json,application/json">
+            <p class="device-help">可上传含 io_list 的 JSON。位置指令与反馈用 DAE 相对路径和源关节 ID 定位。留空时，从可核对的关节生成隔离仿真测试 IO。</p>
+            <label for="ds-robotcell-request">自然语言工艺需求（可选）</label>
+            <textarea id="ds-robotcell-request" rows="3" maxlength="12000" placeholder="描述要核对的设备、关节和位置反馈"></textarea>
+            <p class="device-help">留空时使用默认的关节位置指令与反馈检查。多台设备或关节匹配有歧义时，按审查结果补充 ID。</p>
+            <details id="ds-robotcell-selection"><summary>指定组件和关节（可选）</summary>
+              <label for="ds-robotcell-component">组件 ID</label>
+              <input id="ds-robotcell-component" type="text">
+              <label for="ds-robotcell-joints">源关节 ID（每行一个）</label>
+              <textarea id="ds-robotcell-joints" rows="2"></textarea>
+            </details>
+            <label for="ds-robotcell-aliases">资源路径修正 JSON（可选）</label>
+            <textarea id="ds-robotcell-aliases" rows="2" placeholder='{"原相对路径":"实际相对路径"}'></textarea>
+            <button id="ds-robotcell-prepare" class="primary" type="submit">审查输入并装配 RobotCell</button>
           </details>
         </form>
         <section id="ds-playback-card" class="card device-form device-playback-card" hidden>
@@ -243,7 +318,39 @@
   <div class="asset-dialog-body">
     <section id="ds-pane-library"><p id="ds-approval-summary" class="device-help"></p><div class="device-review-tools"><input id="ds-review-search" type="search" placeholder="搜索组件类型" aria-label="搜索组件类型"><select id="ds-review-filter" aria-label="审批状态筛选"><option value="all">全部状态</option><option value="pending">可审批</option><option value="approved">已审批</option><option value="blocked">需处理</option></select></div><div class="device-review-tools"><button id="ds-select-visible" type="button">选择当前可审批项</button><button id="ds-clear-reviews" type="button">清空选择</button><span id="ds-review-selection" role="status" aria-live="polite"></span><button id="ds-batch-review" class="primary" type="button" disabled>批量核对与审批</button></div><div id="ds-candidates"></div></section>
     <section id="ds-pane-checks" hidden>
-      <section id="ds-resource-resolution" hidden aria-label="组件资源补全"></section>
+      <div id="ds-check-summary"></div>
+      <div id="ds-missing-resources" hidden></div>
+      <section id="ds-station-review" class="device-io-status" hidden aria-labelledby="ds-station-review-title">
+        <h3 id="ds-station-review-title">工位布局与装配审查</h3>
+        <div id="ds-station-review-result" aria-live="polite"></div>
+        <div id="ds-station-review-actions" class="device-actions"></div>
+      </section>
+      <section id="ds-robotcell-checks" class="device-io-status" hidden aria-label="RobotCell 组件 IO">
+        <div id="ds-robotcell-summary" aria-live="polite"></div>
+        <details id="ds-robotcell-motion" hidden><summary>OPC UA 工艺运动验证</summary>
+          <form id="ds-robotcell-motion-form" class="device-form">
+            <label for="ds-robotcell-motion-request">本次运动要求</label>
+            <textarea id="ds-robotcell-motion-request" rows="3" maxlength="12000" required placeholder="填写设备与关节目标，或描述末端法兰接触和直线移动的顺序、方向与距离。"></textarea>
+            <p class="device-help">导入带 IO 的 AML 后可在此填写运动。已绑定末端框架的工位支持法兰接触和直线移动。提交后生成 PLCopen XML，并在专用 OpenPLC v3 验证指令和反馈。</p>
+            <div class="device-actions"><button id="ds-robotcell-motion-run" class="primary" type="submit" disabled>生成 PLCopen 并运行验证</button><button id="ds-motion-monitor-open" type="button">返回三维运动监视</button></div>
+          </form>
+          <p id="ds-robotcell-motion-status" role="status"></p>
+        </details>
+        <details id="ds-robotcell-verify" hidden><summary>本地扫描与 Modbus 组件 IO 检验</summary>
+          <p class="device-help">本地扫描检验使用实际 MuJoCo 模型与扫描替身。真实检验会将本任务的 IO 测试程序部署到所填的专用测试 OpenPLC。</p>
+          <div class="device-robotcell-fields">
+            <label>采样频率（Hz）<input id="ds-robotcell-hz" type="number" min="0.01" step="any" value="30"></label>
+            <label>指令超时（s）<input id="ds-robotcell-timeout" type="number" min="0.01" step="any" value="2"></label>
+            <label>运动速度上限（°/s）<input id="ds-robotcell-speed" type="number" min="0.01" step="any" value="30"></label>
+            <label>OpenPLC Web 地址<input id="ds-robotcell-web" type="url" placeholder="http://测试主机:8081"></label>
+            <label>Modbus 主机<input id="ds-robotcell-host" type="text"></label>
+            <label>Modbus 端口<input id="ds-robotcell-port" type="number" min="1" max="65535" value="1502"></label>
+          </div>
+          <label><input id="ds-robotcell-confirm" type="checkbox"> 我确认这是可部署程序的专用测试 Runtime</label>
+          <div class="device-actions"><button id="ds-robotcell-local" type="button">运行本地扫描检验</button><button id="ds-robotcell-live" type="button">部署并运行专用 OpenPLC 检验</button></div>
+        </details>
+      </section>
+      <details id="ds-resource-tools" hidden><summary id="ds-resource-tools-title">组件资源补全</summary><section id="ds-resource-resolution" aria-label="组件资源补全"></section></details>
       <section id="ds-tests" class="device-tests" aria-label="仿真测试模块" hidden>
         <div class="device-edit-heading"><h3>仿真测试模块</h3><span id="ds-test-summary" role="status" aria-live="polite"></span></div>
         <p id="ds-test-scope" class="device-help"></p>
@@ -256,7 +363,8 @@
         <div class="device-actions"><button id="ds-tests-all" type="button">全选测试</button><button id="ds-tests-clear" type="button">清空测试选择</button><button id="ds-tests-run" type="button" disabled>运行所选测试</button><button id="ds-tests-view" type="button">查看所选测试效果</button></div>
         <div id="ds-test-modules" class="device-test-modules"></div>
       </section>
-      <div id="ds-check-summary"></div><div id="ds-checks"></div>
+      <div id="ds-checks"></div>
+      <details id="ds-package-audit" hidden><summary id="ds-package-audit-title">装配与核查明细</summary><div id="ds-package-audit-content"></div></details>
     </section>
     <section id="ds-pane-facts" hidden><div id="ds-facts"></div></section>
     <section id="ds-pane-files" hidden><div id="ds-files" class="device-downloads"></div><pre id="ds-logs" class="workflow-logs"></pre></section>
@@ -283,6 +391,10 @@
     <div class="device-pose-fields"><label>X<input id="ds-interface-x" type="number" step="any" required></label><label>Y<input id="ds-interface-y" type="number" step="any" required></label><label>Z<input id="ds-interface-z" type="number" step="any" required></label><label>绕 X<input id="ds-interface-rx" type="number" step="any" required></label><label>绕 Y<input id="ds-interface-ry" type="number" step="any" required></label><label>绕 Z<input id="ds-interface-rz" type="number" step="any" required></label></div>
     <p id="ds-interface-error" class="device-error" hidden></p><button id="ds-interface-save" class="primary" type="submit">保存接口并重新检查</button>
   </form></div>
+</dialog>
+<dialog id="ds-motion-code-dialog" class="asset-dialog device-results-dialog" aria-labelledby="ds-motion-code-title">
+  <div class="asset-dialog-head"><h2 id="ds-motion-code-title">生成的 PLCopen XML</h2><button id="ds-motion-code-close" type="button" aria-label="关闭 PLCopen XML 预览">×</button></div>
+  <div class="asset-dialog-body"><a id="ds-motion-code-dialog-download" class="asset-link" download>下载 PLCopen XML</a><pre id="ds-motion-code" aria-label="PLCopen XML 源码" tabindex="0"></pre></div>
 </dialog>
 <dialog id="ds-pose-dialog" aria-labelledby="ds-pose-title"><form id="ds-pose-form"><div class="subheading"><strong id="ds-pose-title">组件局部位置</strong><button id="ds-pose-close" type="button" aria-label="关闭位置编辑">×</button></div><p>位置相对于父组件，单位为米；角度单位为度。</p><div class="device-pose-fields"><label>X<input id="ds-pose-x" type="number" step="any" required></label><label>Y<input id="ds-pose-y" type="number" step="any" required></label><label>Z<input id="ds-pose-z" type="number" step="any" required></label><label>绕 X<input id="ds-pose-rx" type="number" step="any" required></label><label>绕 Y<input id="ds-pose-ry" type="number" step="any" required></label><label>绕 Z<input id="ds-pose-rz" type="number" step="any" required></label></div><button id="ds-pose-submit" class="primary" type="submit">保存新版本并重新检查</button></form></dialog>
 <dialog id="aml-dialog" class="asset-dialog" aria-labelledby="aml-dialog-title">

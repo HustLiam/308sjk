@@ -117,6 +117,32 @@ body:has(#workflow-panel-3:not([hidden]))>header h1{font-size:22px;margin:0}
 .device-io-status{padding:14px 16px;border:1px solid #cbdde8;border-radius:8px;background:#f4f9fc;overflow-wrap:anywhere}
 .device-io-status h3{margin:0 0 10px}.device-io-status[data-status=bound]{border-color:#abd5c9;background:#f1faf6}
 .device-io-status[data-status=mismatch]{border-color:#e2c2b5;background:#fff6f0}
+.device-robotcell-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px 14px}
+.device-robotcell-fields label{margin:4px 0 8px;min-width:0}.device-robotcell-fields input{box-sizing:border-box;width:100%;min-width:0}
+.device-station-fields>label{display:block;margin:14px 0 7px;font-size:12px}.device-station-fields>input{box-sizing:border-box;width:100%}
+.device-station-options{display:grid;gap:6px;margin-top:10px;font-size:12px}.device-station-options label{display:flex;gap:5px;align-items:baseline}
+#ds-station-review-result .device-aml-io-table{margin:8px 0}#ds-station-review-actions:empty{display:none}
+#ds-robotcell-form details>button{width:100%;justify-content:center;margin-top:10px}
+.device-aml-io{padding:14px 18px}.device-aml-io .device-edit-heading{align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.device-aml-io .device-help{margin:0}
+.device-aml-io-table{overflow:auto;max-height:340px}
+.device-aml-io-table table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;min-width:550px}
+.device-aml-io-table th,.device-aml-io-table td{padding:7px 9px;border-bottom:1px solid var(--edge)}
+.device-aml-io-table th{background:#f4f8fa;position:sticky;top:0;z-index:1;color:var(--muted);font-weight:600}
+.device-aml-io-table td:first-child,.device-aml-io-table td:nth-child(3){font-family:ui-monospace,monospace}
+.device-motion-monitor{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border:1px solid #cbdde8;border-radius:8px;background:#f4f9fc;scroll-margin-top:12px}
+.device-motion-monitor h3,.device-motion-monitor p{margin:0}.device-motion-monitor h3{font-size:13px}.device-motion-monitor p{margin-top:4px;font-size:12px;overflow-wrap:anywhere}
+.device-motion-monitor .asset-link{align-self:center;font-size:12px}.device-motion-observed{margin:12px 0}.device-motion-observed summary{font-weight:600;cursor:pointer}
+.device-motion-observed p{margin:8px 0;font-size:12px;overflow-wrap:anywhere}.device-motion-observed .device-aml-io-table table{min-width:840px}
+#ds-motion-code{max-height:58dvh;overflow:auto;font:12px/1.5 ui-monospace,monospace;border:1px solid var(--edge);border-radius:8px;padding:14px;background:#f6f9fa;white-space:pre;tab-size:2}
+#ds-missing-resources,#ds-package-audit,#ds-resource-tools{margin:12px 0}
+.device-missing-files{margin:0 0 10px;padding-left:24px;max-height:250px;overflow:auto;font-size:12px;line-height:1.75}
+.device-missing-files code{overflow-wrap:anywhere}
+.device-finding-location:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.device-finding-location{margin:6px 10px;padding:9px 12px;border:1px solid #c3e0e1;border-radius:6px;background:#edf8f8;font-size:12px;overflow-wrap:anywhere}
+.device-finding-location strong,.device-finding-location span{display:block}.device-finding-location span{margin-top:2px;color:#365d63}
+.device-finding-actions{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}.device-finding-actions button,.device-finding-link{font-size:11px;padding:6px 9px}
+.device-finding-list{padding-left:19px}.device-finding-list>li{margin:8px 0;overflow-wrap:anywhere}.device-finding-list .device-finding-actions{margin-top:4px}
 .device-model-view{display:flex;flex-direction:column}
 .device-viewer-wrap{flex:1 0 auto}
 .device-viewer-options{flex-shrink:0;display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;padding:7px 10px}

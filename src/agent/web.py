@@ -1277,7 +1277,12 @@ def make_server(workbench, port=8765):
                     self._send(200,workbench.device_scenes().listing())
                 elif parsed.path in ('/api/device-scene/state','/api/device-scene/view'):
                     query=parse_qs(parsed.query);ident=query.get('task',[''])[0];scenes=workbench.device_scenes()
-                    self._send(200,scenes.geometry(ident) if parsed.path.endswith('/view') else scenes.state(ident))
+                    self._send(200,scenes.geometry(ident) if parsed.path.endswith('/view') else
+                        scenes.state(ident,motion_run=query.get('motion',[None])[0]))
+                elif parsed.path=='/api/device-scene/robotcell-motion-frame':
+                    query=parse_qs(parsed.query)
+                    self._send(200,workbench.device_scenes().robotcell_motion_view(query.get('task',[''])[0],
+                        query.get('run',[''])[0],query.get('replay',['0'])[0]=='1',after=int(query.get('after',['0'])[0])))
                 elif parsed.path=='/api/device-scene/mesh':
                     query=parse_qs(parsed.query)
                     self._send(200,workbench.device_scenes().mesh_asset(query.get('task',[''])[0],
@@ -1296,12 +1301,14 @@ def make_server(workbench, port=8765):
                         metadata=query.get('metadata',['0'])[0]=='1'))
                 elif parsed.path=='/device-scene-file':
                     query=parse_qs(parsed.query)
-                    path=workbench.device_scenes().file(query.get('task',[''])[0],query.get('path',[''])[0],query.get('type',[None])[0])
-                    png=path.suffix=='.png'
-                    self._send(200,path.read_bytes(),'image/png' if png else 'application/octet-stream',attachment=None if png else path.name)
+                    name,content=workbench.device_scenes().download(query.get('task',[''])[0],query.get('path',[''])[0],query.get('type',[None])[0])
+                    png=name.endswith('.png')
+                    self._send(200,content,'image/png' if png else 'application/octet-stream',attachment=None if png else name)
                 elif parsed.path=='/device-scene-bundle':
-                    ident=parse_qs(parsed.query).get('task',[''])[0]
-                    self._send(200,workbench.device_scenes().bundle(ident),'application/zip',attachment='device-scene-'+ident[:8]+'.zip')
+                    query=parse_qs(parsed.query)
+                    ident,kind=query.get('task',[''])[0],query.get('kind',['model'])[0]
+                    prefix='device-scene-source-' if kind=='source' else 'device-scene-'
+                    self._send(200,workbench.device_scenes().bundle(ident,kind),'application/zip',attachment=prefix+ident[:8]+'.zip')
                 elif parsed.path=="/api/state":
                     self._send(200, workbench.state(parse_qs(parsed.query).get("session", [""])[0]))
                 elif parsed.path=="/api/runtime/status":
@@ -1367,6 +1374,12 @@ def make_server(workbench, port=8765):
                     if action=='create':result=scenes.create(data)
                     elif action=='upload':result=scenes.upload(data)
                     elif action=='import-package':result=scenes.import_package(data)
+                    elif action=='prepare-station':result=scenes.prepare_station(data)
+                    elif action=='confirm-station-layout':result=scenes.confirm_station_layout(data)
+                    elif action=='recheck-station-motion':result=scenes.recheck_station_motion(data)
+                    elif action=='prepare-robotcell':result=scenes.prepare_robotcell(data)
+                    elif action=='verify-robotcell':result=scenes.verify_robotcell(data)
+                    elif action=='robotcell-motion':result=scenes.robotcell_motion(data)
                     elif action=='resolve-resource':result=scenes.resolve_resource(data)
                     elif action=='edit':result=scenes.edit(data)
                     elif action=='approve':result=scenes.approve(data)

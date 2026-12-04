@@ -96,3 +96,28 @@ def test_issue_counts_names_unknown_codes_and_raw_evidence_are_preserved():
     assert rows[0]['affected_examples'][0]['path'] == 'Station/Fence/Post'
     assert rows[1]['affected_examples'][0]['name'] == 'Mount'
     assert rows[-1]['raw']['examples'][0]['detail'] == 'retain me'
+
+
+def test_findings_locate_exact_owners_connection_ends_and_joint_instances():
+    components = [{'id': cid, 'name': name, 'source': 'Station/'+name}
+                  for cid, name in [('a', 'Arm A'), ('b', 'Arm B'), ('ref', 'Tool mount')]]
+    report = {'components': components,
+              'interfaces': [{'id': 'f1', 'component_id': 'a'}, {'id': 'f2', 'component_id': 'ref'}],
+              'connections': [{'id': 'link', 'a': 'f1', 'b': 'f2'}],
+              'resource_mapping': [{'component_id': 'ref', 'status': 'bound_existing_node'}],
+              'issues': [{'code': 'needs_classification', 'source': c['id']} for c in components] + [
+                  {'code': 'attachment_frame_unspecified', 'source': 'link'},
+                  {'code': 'joint_limits_or_coupling_missing', 'source': 'arm.dae#Link_2'},
+                  {'code': 'unsupported_source_joint', 'source': 'arm.dae#Link_20'}],
+              'assembly': {'joint_records': [{'body': body, 'source_file': file, 'source_id': body+'2', 'name': 'Link_2'}
+                                            for body, file in [('a2', 'arm.dae'), ('b2', 'arm.dae'), ('a3', 'other.dae')]]}}
+    owners = {'a2': {'component_id': 'a'}, 'b2': {'component_id': 'b'}, 'a3': {'component_id': 'a'}}
+    projected = {r['code']: r for r in findings(report, {'status': 'unavailable'}, owners)}
+    purpose = projected['needs_classification']['affected_examples']
+    assert [i['locations'][0]['component_id'] for i in purpose] == ['a', 'b', 'ref']
+    assert '分组或定位' in projected['needs_classification']['message']
+    ends = projected['attachment_frame_unspecified']['affected_examples'][0]['locations']
+    assert [(t['component_id'], t['linked_part']) for t in ends] == [('a', False), ('ref', True)]
+    parts = projected['joint_limits_or_coupling_missing']['affected_examples'][0]['locations']
+    assert [(t['component_id'], t['body']) for t in parts] == [('a', 'a2'), ('b', 'b2')]
+    assert not projected['unsupported_source_joint']['affected_examples'][0]['locations']
