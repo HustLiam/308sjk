@@ -1,0 +1,61 @@
+{
+  "source_signature": "90b986370dafd635d05ae6d115afc3706bf84a47364d9688ea447cce3abfdf45",
+  "reference": {
+    "file": "AutomationMLexampleRobotCell_spot-welding_withBehavior.pdf",
+    "sha256": "d6db6b9399e213ec8ef92c93d46669f95aff7d86f7607f180813458b349a1a8f",
+    "pages": [6, 21, 24, 25, 28, 34, 36]
+  },
+  "assets": {
+    "dae_lib/KR240R2700prime_2_Product.dae": "3907ab2075289391c7352aa2ac04ff82e731af40ea89aab39ac8994c252989a1",
+    "dae_lib/KR210R2700prime_KRxxxRultra.6_2_Rep.dae": "5353262b656910b9a5eacfada547fb7a669711fefcdf4cd9780a3414168a1fdf",
+    "dae_lib/JA01732_REV02_Product.dae": "1fc0fbf0f14794443d8dd5a918efc28bf594bdd22874a2c97170b5d3668d80f7",
+    "dae_lib/F16500000115199800458_001_458_walther.1_Rep.dae": "0ac99e5518f128fb1e8211994b22970d9c687d609c907a3e7aae0231a09f8440",
+    "dae_lib/F16500000115199800459_001_459_walther.1_Rep.dae": "480be481aff0e8d5ce610ce66d7c69f489fd4b223f59f1d7bc7b2e2d2bf5a475"
+  },
+  "aliases": {
+    "LogicXML/Behaviour_Clamp_StateChart_AMLextensions.xml": "LogicXML/Behaviour_Clamp_StateChart_AMLextensions .xml"
+  },
+  "initial_mount": {
+    "carrier": "AF138E59-0000-17AC-556E-B85100003266",
+    "tool": "AF138E59-0000-17AC-556E-B8810000326A",
+    "tool_adapter": "AF138E59-0000-17AC-556E-B88800003270",
+    "adapter_offset_m": [-0.025975, 0, 0],
+    "reference_figure": 26
+  },
+  "tooling": {
+    "AF138E59-0000-17AC-556E-B159000031E4": "抓具",
+    "AF138E59-0000-17AC-556E-B8810000326A": "腕部点焊焊钳",
+    "AF138E59-0000-17AC-556E-B89A00003273": "停放的备用点焊焊钳",
+    "AF138E59-0000-17AC-556E-B8A90000327A": "换枪架",
+    "AF138E59-0000-17AC-556E-B8B300003284": "换枪架",
+    "AF138E59-0000-17AC-556E-B8F6000032C7": "腕部涂胶工具",
+    "AF138E59-0000-17AC-556E-B99D00003303": "腕部抓具",
+    "AF138E59-0000-17AC-556E-B99C00003300": "固定焊钳"
+  },
+  "wrist_mounts": [
+    {
+      "robot": "AF138E59-0000-17AC-556E-B124000031B5",
+      "wrist_joint": "KR240R2700prime_010RB_100_KR240R2700prime__Joint_6",
+      "mounted": ["AF138E59-0000-17AC-556E-B159000031E4"],
+      "stationary": []
+    },
+    {
+      "robot": "AF138E59-0000-17AC-556E-B81A00003240",
+      "wrist_joint": "KR240R2700prime_2_030RB_100_KR240R2700prime__Joint_6",
+      "mounted": ["AF138E59-0000-17AC-556E-B85100003266", "AF138E59-0000-17AC-556E-B8810000326A", "AF138E59-0000-17AC-556E-B88800003270"],
+      "stationary": ["AF138E59-0000-17AC-556E-B89A00003273"]
+    },
+    {
+      "robot": "AF138E59-0000-17AC-556E-B8BD000032A2",
+      "wrist_joint": "KR240R2700prime_3_030RB_200_KR240R2700prime__Joint_6",
+      "mounted": ["AF138E59-0000-17AC-556E-B8F6000032C7"],
+      "stationary": ["AF138E59-0000-17AC-556E-B961000032D6", "AF138E59-0000-17AC-556E-B95D000032D4"]
+    },
+    {
+      "robot": "AF138E59-0000-17AC-556E-B961000032DB",
+      "wrist_joint": "KR240R2700prime_4_030RB_300_KR240R2700prime__Joint_6",
+      "mounted": ["AF138E59-0000-17AC-556E-B99D00003303"],
+      "stationary": ["AF138E59-0000-17AC-556E-B99C00003300"]
+    }
+  ]
+}

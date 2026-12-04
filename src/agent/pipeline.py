@@ -230,10 +230,10 @@ class PLCGenerator:
         return messages
 
     # ---------------- 主入口 ----------------
-    def generate_bound_motion(self, config, capability, plan):
+    def generate_bound_motion(self, config, capability, plan, *, opcua=False):
         """Validated bound-device plan -> PLCopen; reuse the existing static gates."""
         from .scene_agent.motion_agent import compile_motion
-        result = compile_motion(config, capability, plan)
+        result = compile_motion(config, capability, plan, opcua=opcua)
         ok, errors = self.gate(result['xml'], result['io_list'])
         if not ok:
             raise ValueError('PLC 代码静态校验失败：' + '; '.join(errors))

@@ -1,5 +1,5 @@
 """Presentation of import findings and current, local IO binding evidence."""
-from collections import Counter
+from collections import defaultdict
 
 from .common import digest, read_json
 
@@ -8,7 +8,8 @@ from .common import digest, read_json
 DESCRIPTIONS = {
     'attachment_requires_constraint_review': ('安装约束待确认', '连接涉及闭环或多点安装，当前保留源位姿和连接记录。', '补充固定连接或运动副的约束定义。'),
     'mechanical_definition_missing': ('组件机械关系未声明完整', '已有几何不等于已确认固定或运动关系；此数量不是缺失模型数。', '为受影响组件明确安装接口及固定关系或运动副。'),
-    'needs_classification': ('组件用途待确认', '尚不能确定是结构／参考节点，还是需要补模型的实体。', '在“组件资源补全”中逐项确认用途。'),
+    'needs_classification': ('确认组件用途', '当前未找到该组件的可用三维几何，需要确认它代表实际零件，还是用于分组或定位。',
+                             '实际零件选“作为实体补模型”。分组、坐标或参考位置选“保留为结构或参考节点”。'),
     'missing_geometry': ('实体组件缺少三维模型', '已识别为实体，但未得到可用几何。', '在“组件资源补全”中导入模型，或提供临时生成所需声明。'),
     'attachment_frame_unspecified': ('安装坐标系待补充', '连接端点缺少明确安装坐标系，当前以组件原点代替；偏差不能直接判为装配错误。', '补充安装点的位置、方向和接口偏移。'),
     'connection_type_unspecified': ('连接类型待确认', '源连接未明确固定关系或运动副类型。', '明确连接类型及所需约束。'),
@@ -59,12 +60,41 @@ def io_binding(report, root, preview=None):
     return {**result, 'status': 'bound', 'message': '独立 IO 已绑定到当前 MuJoCo 模型，可对该组件进行 PLC 手动控制。'}
 
 
-def findings(report, io):
+def findings(report, io, body_owners=None):
     components = {c['id']: c for c in report.get('components', [])}
     connections = {c['id']: c for c in report.get('connections', [])}
-    issues = report.get('issues', [])
-    rows = [{'code': code, 'count': count, 'examples': [i for i in issues if i['code'] == code][:2],
-             'details': '完整明细见 package_manifest.json'} for code, count in Counter(i['code'] for i in issues).items()]
+    interfaces = {f['id']: f for f in report.get('interfaces', [])}
+    linked = {r['component_id'] for r in report.get('resource_mapping', [])
+              if r.get('status') == 'bound_existing_node'}
+    body_owners = body_owners or {}
+    joint_targets = defaultdict(dict)
+    for joint in report.get('assembly', {}).get('joint_records', []):
+        body = joint.get('body')
+        cid = body_owners.get(body, {}).get('component_id')
+        if body and cid in components and joint.get('source_file'):
+            for alias in (joint.get('source_id'), joint.get('name')):
+                if alias:
+                    joint_targets[f"{joint['source_file']}#{alias}"][body] = (cid, body)
+
+    def locations(source):
+        if source in components:
+            targets = [(source, None)]
+        elif source in connections:
+            targets = [(interfaces.get(connections[source].get(side), {}).get('component_id'), None)
+                       for side in ('a', 'b')]
+        elif source in interfaces:
+            targets = [(interfaces[source]['component_id'], None)]
+        else:
+            targets = joint_targets.get(source, {}).values()
+        return [{'component_id': cid, 'name': components[cid]['name'],
+                 'path': components[cid].get('source', ''), 'body': body, 'linked_part': cid in linked}
+                for cid, body in dict.fromkeys(targets) if cid in components]
+
+    issues = defaultdict(list)
+    for item in report.get('issues', []):
+        issues[item['code']].append(item)
+    rows = [{'code': code, 'count': len(items), 'examples': items[:2],
+             'details': '完整明细见 package_manifest.json'} for code, items in issues.items()]
     rows.extend(report.get('gaps', []))
     output = []
     for raw in rows:
@@ -79,11 +109,14 @@ def findings(report, io):
             description = DESCRIPTIONS.get(code, ('其他导入待确认项 · ' + code,
                                                  '此项尚无专用说明，请查看原始记录。', '核对原始记录中的来源和缺项。'))
         examples = []
-        for item in raw.get('examples', []):
+        visible = (issues.get(code, []) if code in ('needs_classification', 'missing_geometry')
+                   else raw.get('examples', []))
+        for item in visible:
             source = item.get('source', '')
-            entity = components.get(source) or connections.get(source) or {}
+            entity = components.get(source) or connections.get(source) or interfaces.get(source) or {}
+            targets = locations(source)
             examples.append({'name': entity.get('name', source), 'path': entity.get('source', ''),
-                             'detail': item.get('detail', '')})
+                             'detail': item.get('detail', ''), 'locations': targets})
         output.append({**raw, 'title': description[0], 'message': description[1], 'action': description[2],
                        'affected_examples': examples, 'raw': raw})
     return output
