@@ -1,6 +1,149 @@
-# 010RB_100 机械臂独立 IO 测试
+# RobotCell 工位装配与独立 IO 测试
 
-当前对象是 `ST010/010RB_100/010RB_100_KR240R2700prime_`，组件 ID 为
+## 工位装配与工艺验证
+
+在“设备场景生成”中点击“新建场景”，使用“工位装配与工艺验证”。工位入口支持两种来源。
+
+| 设备来源 | 输入 |
+|---|---|
+| 独立 COLLADA DAE 模型 | 至少两份不同的 `.dae` 完整路径，每行一份。保留各设备引用的相对资源目录。参与位置运动的设备须提供连杆和几何，以及可唯一绑定的转动或直线关节、轴向、限位和初始位置。位置测试 IO 根据源关节生成。 |
+| 已有 AML 资源包 | 后端主机可读取的 `.aml` 完整路径，以及所引用的 DAE、CAEX 2.15 XSD 等资源。装配使用源 AML 的位姿与安装关系。可选传入仅含 `io_list` 的人工 IO JSON。如果 AML 已内嵌 IO，人工表必须与其一致。如果两者均省略，从可确认的源关节生成隔离测试 IO。 |
+
+1. 在“工位布局与工艺要求”写明工艺目的、期望布局及动作顺序。关节运动可填写关节、绝对角度或相对转角。末端工艺可填写接触对象、确认后的动作，以及沿工位坐标系的位移与方向。
+2. DAE 模式下可勾选“布局方案经我确认后再装配”。需要同时运行运动时，勾选“工位审查通过后，在专用 OpenPLC 测试环境运行明确的运动要求”。
+3. 点击“审查工位布局”。DAE 模式下，Agent 根据源包围盒和需求提出位姿，界面将其标为“仿真假设”，默认直接用于隔离装配。若已勾选布局确认，在“查看工位布局审查”核对位姿和依据，再点击“确认当前布局并装配”。已有 AML 模式采用源文件中的安装声明。
+4. 固定程序校验布局和标准 AML，装配 MuJoCo 并核对关节绑定。随后 Agent 复核装配事实、IO 和工艺范围。选择运行运动后，只有装配和审查通过、动作明确且专用 OPC UA 环境已配置，才继续生成 PLCopen、部署和验证。缺少明确动作或环境配置时，界面保留装配结果并说明后续条件。
+5. 完成后可在三维画面查看运动回放、PLCopen XML 和“OPC UA 信号与实收反馈”。“下载产物”提供工位源模型清单、布局方案、装配证据、审查记录、标准 AML、IO 清单、AML 装配源包和 MuJoCo 模型包。将源包解压后，以 `source/standard.aml` 及同目录下的依赖重新导入。
+
+公开 RobotCell 可以直接提交原始 `AmlDocument.aml` 和工艺文本。工位审查显示末端随动、停放件和缺少安装坐标的部件。自动补齐和核对范围详见《AML 资源导入与装配》§3。
+
+通过普通资源导入打开带 IO 的 AML 时，任务先完成装配。进入“OPC UA 工艺运动验证”，填写本次动作并提交，即可验证已绑定的模型。带有已核实末端框架的工位可以直接填写法兰接触和末端直线移动。由 DAE 生成的工位经源包重导后，程序可由原组件 ID 和 DAE 文件摘要恢复输入编号。要在装配后自动接续运动，使用“工位装配与工艺验证”，在提交装配前勾选专用 OpenPLC 运动选项。
+
+隔离测试覆盖已绑定转动轴和直线轴的位置给定与反馈，以及有源末端框架的法兰几何接触和直线平移。现场安装、接触力和生产节拍需要工程数据及专项验证。工位的位置闭环结果与整场景验收状态分别记录。
+
+工位已装配且 IO 绑定通过后，工艺待澄清或被阻断时仍保留“OPC UA 运动验证”。可在面板补充工艺并点击“重新审查工艺”，继续使用相同装配。此前选择自动运动的工位会在工艺复核通过后接续验证。布局待人工确认的工位先走布局确认。指定接触的动臂、静臂以及平移方向和距离即可提交受支持的法兰工艺，固定程序用末端框架求位姿和轨迹，再核对到位反馈。
+
+### 复现 RobotCell 送料与工件交接
+
+使用已批准的替代工件和演示布局。固定程序从原 AML 装配中读取实际导轨、连杆、安装关系和 COLLADA 工件参考系，按可达性校准料位、定位夹具和取件机械臂的演示位置。演示 AML 记录夹持位置、工件尺寸和参考系。直线轴使用 `MmPerCount`，转动轴使用 `DegPerCount`。
+
+```powershell
+python -m src.agent.scene_agent.robotcell_transfer_layout `
+  --aml AML_RobotCell_en_public/AML_RobotCell_en/AMLDOCUMENT.aml `
+  --out workspace/robotcell-transfer-demo `
+  --rail-travel-mm 600 --take-away-mm 200
+```
+
+若已有从同一源 AML 编译并通过结构检查的场景目录，可加 `--source-scene` 复用其装配结果。新建工位时选择「已有 AML」，提交生成的 `package/RobotCellTransferDemo.aml`，填写工艺文本并开启「专用 OpenPLC 测试环境」选项。
+
+> 验证同一件仿真替代工件从 ST010 料位送到 ST030 夹具，再由取件机械臂带走。010RB_100 到达料位，010GRF141 夹持到位后沿 010GES191 送料 600 mm。030GST100 夹紧后上料抓具松开并退出。030RB_300 到位，030GRF341 抓稳后夹具松开，取件臂带工件抬高约 200 mm。PLC 根据实际位姿和夹持轴反馈放行。
+
+内置 Agent 审查工艺并提交交接步序，固定程序校验限位和量化后的换步条件，生成 PLCopen。MuJoCo 在交接时保留工件世界位姿，随后按持有方的实际位姿推进。OPC UA 传递位置和步骤就绪反馈。运动监视显示工件持有方、实测坐标、反馈序号，并保存回放和 PLCopen 程序。夹持判定使用演示轴位置和几何公差。
+
+### 复现 ST030 三角形末端交接
+
+输入下一节的三份 DAE，按文件提交顺序为机械臂 1、2、3 编号。在“工位布局与工艺要求”粘贴以下内容，然后勾选专用 OpenPLC 运动验证。
+
+> 工艺目的。验证 PLC 通过 OPC UA 控制三台机械臂进行末端接触交接，收到当前动作的实际到位反馈后才执行下一步。
+>
+> 工位布局。按输入顺序编号为机械臂 1、2、3，三个底座在同一水平面上呈三角形布置。
+>
+> 动作顺序。先让机械臂 1 的末端触碰机械臂 2 的静止末端。然后机械臂 1 保持原位，机械臂 2 的末端运动到机械臂 3 的静止末端。第二次接触确认后，机械臂 1、2 保持原位，机械臂 3 的末端沿工位 Z 轴竖直向上 100 mm。
+
+ST030 的同源 DAE 可采用已验证的 1.8 m 等边三角形布局。AML 引用各 DAE 的 `FrameOfInterest_ToolMountPoint`，MuJoCo 将它绑定为对应末端站点。固定程序依据原有关节限位求逆解，检查两台机械臂之间的 CAD 网格，并为机械臂 2 搜索绕行路径。接触使用法兰几何，位置控制链通过 OPC UA 传输关节目标与实收位置。两次法兰接触、最后一次直线到位分别通过几何反馈放行 PLC 步序。
+
+打开“OPC UA 运动监视”可查看三条实测确认、回放轨迹与 PLCopen 下载。“产物与记录”保留 `cartesian_plan.json` 和完整运行报告。工艺 AML、模型、PLCopen 及验收汇总位于 `workspace/gc-robotcell-20261130/cartesian/`。
+
+专用 OpenPLC v3 确认 325 个反馈采样，结束后全部使能清零。第三台末端 Z 向实测上升 99.99 mm，平移过程最大横向偏差 0.38 mm。工作台任务为 `829d6f594eae49c9ba93e3a46dfdc62a`。
+
+当前 PLC 每个工艺动作使用一个计时器，按分段三次曲线连续下发关节目标。固定程序在关节计数分辨率下验算速度、限位、跨设备干涉与末端直线公差，再把曲线编译进 PLCopen。中间路点直接通过，两次接触和最终抬升依旧由几何反馈确认。回放记录每次模型交换的运动链位姿，浏览器按原装配关系恢复网格位姿。
+
+同一输入的连续轨迹复验确认了 365 个 PLC 实收采样，三台设备结束时清使能。16 个路点中，13 个中间路点带速度通过，回放保留 402 帧。第三台末端 Z 向上升 99.99 mm，最大横向偏差 0.32 mm。工作台任务为 `31bbbb1868a34b92be4620a9d0f3f6a6`，轨迹、PLCopen 和验收报告位于 `workspace/gc-robotcell-20261130/cartesian/smooth/`。
+
+### 复现 ST030 三台机械臂往返
+
+选择“独立 COLLADA DAE 模型”，依次填入下列三份完整路径。仓库位于其他位置时，替换路径前缀。
+
+```text
+D:/001xmz/AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/KR240R2700prime_2_Product.dae
+D:/001xmz/AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/KR240R2700prime_3_Product.dae
+D:/001xmz/AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/KR240R2700prime_4_Product.dae
+```
+
+将下面一段粘贴到“工位布局与工艺要求”。专用 OPC UA 环境就绪后勾选运行运动验证，保持布局确认选项未勾选，点击“审查工位布局”。运行时配置见下文 [OpenPLC v3 与 MuJoCo 的 OPC UA 位置闭环](#openplc-v3-与-mujoco-的-opc-ua-位置闭环)。
+
+> 建立 ST030 机械臂验证工位。按提交顺序将三台设备沿 X 轴布置在同一水平基面，根据 DAE 包围盒确定合适的间距，三台设备固定在各自基座上，位置和朝向可由 Agent 提案。工艺验证要求执行一次双步联合运动。第一步让 KR240R2700prime_2 的 J1 正向转 6 度、KR240R2700prime_3 的 J1 正向转 5 度、KR240R2700prime_4 的 J1 正向转 4 度，三个轴同步在 1.2 秒内到位，停留 0.3 秒。第二步让三个关节在 1.2 秒内返回各自启动位置。其余关节保持原位。
+
+2026-11-30 在 `http://127.0.0.1:8779` 的工作台实测。Agent 提案将三台设备沿 X 轴布置于 0、3.0、6.2 m。固定程序装配 18 个关节，标准 AML 含 42 个 IO 点和 36 条位置绑定。装配后审查通过，专用 OpenPLC v3 经 OPC UA 驱动三个 J1 分别正转 6°、5°、4°后回到初始位置，其余关节保持。PLC 实收值与对应反馈序号的 MuJoCo 发值一致，共确认 57 个反馈序号，结束时全部使能清零。报告保留 14 帧回放。
+
+任务 ID 为 `3e7202186d5c4c6c9df5ed02a61b1dae`，运行 ID 为 `915a98c217b146e9b8d5f5d674a1989c`。实测输入、汇总、源包和模型包保存在 `workspace/gc-robotcell-20261130/`，文件分别为 `ST030-input.json`、`ST030-acceptance.json`、`ST030-source.zip`、`ST030-model.zip`。
+
+### 工作台 API
+
+- `POST /api/device-scene/prepare-station` 接收 `dae_paths` 或 `aml_path`（二选一）和 `request`。`run_motion` 与 `require_layout_approval` 默认均为 `false`。AML 模式可传 `mapping` 对象，或传 `io` 的 `name` 与 `text` 字段提交同一 JSON。
+- `GET /api/device-scene/state?task=<任务ID>` 返回 `station_setup`，包括 `review`、`layout` 和 `layout_sha256`。等待人工确认的布局通过 `POST /api/device-scene/confirm-station-layout` 提交 `task`、当前 `revision`、`layout_sha256` 和 `confirmed: true`，服务使用同一任务中已保存的布局和资源快照。
+- POST 请求使用 `application/json`，并将 `GET /api/config` 返回的 `token` 放入 `X-Agent-Token` 请求头。`ST030-input.json` 可直接作为准备请求体。
+
+## 从带 IO 的 AML 装配和测试
+
+RobotCell 专用入口接收 GC 资源包中的原始 AML、人工 `io_list` 和自然语言工艺需求。入口核对人工地址、目标与反馈配对，以及实际 AML 组件引用的 DAE 源关节。Agent 根据这些事实审查需求需要的信号。只有审查通过才在任务内生成带 IO 的 AML。IO 写为 CAEX `ExternalInterface`，归属于实际设备，文件通过 CAEX 2.15 XSD 和逐点回读校验。目标和反馈的方向均以 PLC 为准。原始 AML、原始 IO 表和审查结果留在任务目录。
+
+```powershell
+python -m src.agent.scene_agent prepare-robotcell --aml <原始包/AmlDocument.aml> --io <人工IO.json> --request-file <工艺需求.txt> --out <新任务目录>
+python -m src.agent.scene_agent.robotcell_io test-offline --aml <新任务目录/package_input/standard.aml> --scene-dir <新任务目录/imported_scene> --out <新证据目录>
+```
+
+原始包需要提供 AML 引用的 DAE 和 XSD。可通过 `--aliases` 明确指定资源路径修正，公开 RobotCell 的行为文件名修正见《AML 资源导入与装配》。任务同时保存便于查看的 `standard.aml` 副本，带资源的版本位于 `imported_scene/source/`。
+
+已有带 IO 的 AML 时，在设备导入中选择“从 AML 资源包导入组件”，填写后端可读的 AML 完整路径，并保留其资源相对目录。也可用 `python -m src.agent.scene_agent import-package --aml <带资源的AML完整路径> --out <新模型目录>`，需要修正资源名称时加 `--aliases`。导入器直接读取已嵌入的 IO，省去原始输入审查步骤。浏览器上传单个 `.aml` 时只会传入该文件，关联资源要通过完整路径读取。缺资源的任务会结束为待补资源，保留检查报告。
+
+GC 装配器按 DAE 关节层次、局部变换和 AML 安装连接生成 MuJoCo 场景。编译模型保存由 AML 派生的 IO，`robotcell_io_bindings.json` 记录组件、DAE、源关节、编译关节和 `jnt_qposadr`。GC 适配器在运行时回读同一份 AML，核对场景和绑定摘要。从 PLC 读取位置指令后，适配器更新模型的实际 `qpos`，并把读到的关节位置编码后写回 PLC。通讯配置与运动速度可以用原有 `--adapter` 和 `--motion` 参数独立配置。
+
+显式使用 `test` 并给出专用 `--web-url`、`--host`、`--port` 才会尝试真实 OpenPLC 编译、部署和双向 IO 验证。`test-offline` 用扫描替身检查相同的适配路径，其报告与真实 OpenPLC 验收独立。两者都只验证目标机械臂的位置 IO，整站行为、接触和碰撞仍由场景报告说明。
+
+直接导入的恢复任务已在本机独立 OpenPLC v3 实例完成六轴测试，使用 Web `http://127.0.0.1:18081` 和 Modbus `127.0.0.1:11502`。真实编译、程序身份和 14 个 Modbus 周期通过，结束后读回 `%QW106=0`。定位具体任务和结果可查看 `workspace/gc-robotcell-20261124/reimport-live-verification.json`。
+
+## 使用已有资源准备位置 IO
+
+原始 AML 可以省略人工 IO。准备入口读取已绑定 DAE 的组件、连杆、轴向、限位和显式初态，并为选定的单个设备生成隔离测试地址。支持在命令中提供完整组件名，或用 `--component-id` 和可重复的 `--joint-id` 指定范围。短名称同时对应多个设备时返回候选列表。例如公开 RobotCell 中 `010RB_100` 可指向机械臂或控制柜，须确认实际组件。
+
+没有 AML 时，可以提供一份带运动学的 COLLADA DAE 和它引用的文件。入口按源坐标构建最小 CAEX 2.15 设备描述，并随任务保存所用 DAE 和自带 XSD。提供人工 IO 时保留原变量、地址和相对绑定路径。省略时生成位置给定、实际位置、使能和反馈序号。外观网格、缺少关节轴向或初态的 DAE、未定义的跨设备安装位置需要补充资料。
+
+```powershell
+python -m src.agent.scene_agent prepare-robotcell --aml <原始包/AmlDocument.aml> --component-id <组件ID> --out <新任务目录>
+python -m src.agent.scene_agent prepare-robotcell --model <运动学模型.dae> --io <人工IO.json> --out <新任务目录>
+python -m src.agent.scene_agent prepare-robotcell --model <运动学模型.dae> --out <新任务目录>
+```
+
+省略工艺文本时使用已声明关节的隔离位置 IO 检验。审查通过后生成标准 AML，并由现有 GC 装配器编译。任务的 `robotcell_authoring.json` 保存输入来源、资源摘要和实际采用的需求，自动生成映射另存为 `robotcell.io.generated.json`。生成地址的用途限于隔离测试，沿用现场地址时需提供人工 IO。
+
+以公开样本实测三种准备方式。带运动学的 `KR240R2700prime_Product.dae` 可沿用原 14 条人工 IO，也可单独生成标准 AML 和测试 IO。原始 RobotCell AML 指定机械臂组件 ID 后也可生成测试 IO。三种输入均通过真实 Agent 审查、CAEX 2.15 XSD 校验并绑定到 MuJoCo 的六个关节。DAE 加人工 IO 的输出通过扫描替身的 14 个双向位置周期。未声明的辅助运动关系继续列为待补项。证据位于 `workspace/gc-robotcell-20261124/` 下的 `authoring-model-io/`、`authoring-model-only/` 和 `authoring-raw-no-io/`。
+
+只有 DAE 时，打开“新建场景”，展开“从原始 AML 或 DAE 装配 RobotCell”，选择“独立 COLLADA DAE 关节模型”。填写后端可读取的 DAE 完整路径，保留相对资源依赖。人工 IO 留空时使用测试地址。点击“审查输入并装配 RobotCell”。装配后从“下载产物”取得标准 AML、IO 清单、带已解析依赖的装配源包或带网格的 MuJoCo 模型包。
+
+## OpenPLC v3 与 MuJoCo 的 OPC UA 位置闭环
+
+工作台的“OPC UA 运动验证”从当前装配对应的标准 AML 读取变量名、地址、PLC 方向、类型和实际关节。Agent 把工艺文本转换为受限的关节计划，PLCGenerator 生成 PLCopen XML 并执行静态及 IO 一致性检查。通过当前模型绑定检查后，在专用 OpenPLC v3 上使用 matiec 编译和部署。支持指定关节绝对或相对位置、同一步多轴运动、到位停留、顺序动作和有限重复。
+
+模型侧是 OPC UA Server。`urn:308sjk:robotcell:io:1` 下的 `io/<AML 信号名>` 节点用 OPC UA Int16 对应 AML `INT`。变量属性记录 AML 地址、数据类型、方向、角色和源关节。OpenPLC v3 由原生硬件层作为 OPC UA Client，在扫描前读取实际位置和反馈序号，扫描后写目标位置、使能及 PLC 核对数据。PLC 程序用位置反馈决定何时进入下一步，MuJoCo 仅按 PLC 目标更新已绑定 `qpos`，并核对 PLC 回显的位置。通信验收在回环地址使用单独编译的运行时，构建说明位于 `runtime/openplc_v3_opcua/`。
+
+关节工艺的整站映射超过 256 点时，运行时使用工艺文本明确指定的设备点位。适配器仍在完整 MuJoCo 场景中核对各轴位置。未接入的关节坐标保持初值，其 AML 地址也为原设备保留。报告记录整站的 AML 绑定设备、本次接入的设备及原生映射点数。
+
+在专用测试运行时就绪后，工作台从 `ROBOTCELL_OPCUA_WEB_URL` 与 `ROBOTCELL_OPCUA_RUNTIME_MANIFEST` 获取连接。模型服务默认监听 `opc.tcp://127.0.0.1:14840/robotcell`，可设 `ROBOTCELL_OPCUA_ENDPOINT` 覆盖。界面提供计划、PLCopen XML、节点映射、编译部署和验证报告。命令行也支持 `--generate-only` 单独产出静态校验后的 PLCopen XML。
+
+```powershell
+python -m src.agent.scene_agent.robotcell_opcua_run --aml <标准AML> --scene-dir <装配目录> --request '<明确设备、关节、动作>' --out <证据目录> --runtime-web http://127.0.0.1:18082 --manifest <专用运行时/robotcell_opcua.conf>
+```
+
+2026-11-25 从工作台实测，完整 RobotCell 的 010RB_100 在 PLC 程序控制下完成双轴往返。J1 从 17.58° 到 35.58°，J2 从 −134.38° 到 −124.38°，到位停留 0.5 秒后两轴返回起始位置。报告记录 134 个 MuJoCo 位置样本和 125 个经 PLC 核对的反馈序号，未绑定关节保持，结束后 PLC 回显使能归零。工作台报告索引为 `workspace/gc-robotcell-20261124/opcua-workbench-verification.json`，原生客户端 TCP 连接证据为 `opcua_native/runtime_socket_proof.txt`。
+
+提交 OPC UA 运动验证后，工作台收起检查窗口并回到三维监视。监视区提供实测轨迹回放、生成的 PLCopen 源码和下载。OPC UA 反馈表按 PLC 回显的反馈序号比较 MuJoCo 发值和 PLC 实收值，当前角度另列。检查项可以通过“在场景中定位”查看绑定网格，无网格的结构节点则定位组件树。
+
+整站运动期间，监视器仅刷新当前批次的进度、已有产物和新姿态。运行报告记录有效 PLC 扫描批次之间的时间。如果连接超时，PLC 的通信保护清除使能，MuJoCo 保持最后位置。此时结果显示通信中断，需重新发起验证。
+
+## 历史 Modbus 位置 IO 试验
+
+对象是 `ST010/010RB_100/010RB_100_KR240R2700prime_`，组件 ID 为
 `AF138E59-0000-17AC-556E-B124000031B5`。使用当前资源导入生成的 MuJoCo 场景。
 原始 AML 尚未定义这些通道，本次地址是独立测试配置，不写回 AML，也不改变四份冻结契约。
 

@@ -6,12 +6,15 @@ author nor its repair loop receives approval, PLC generation or deployment tools
 import base64
 import copy
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 
 from .common import SceneError, confined, digest, read_json, write_json
 from .device_ir import parse_device_ir, validate_device_ir, values, facts_digest
@@ -24,6 +27,7 @@ from ..generation_control import GenerationControl, GenerationCancelled
 from .requirements import DEFAULT_REQUEST, MODEL_REQUIREMENTS
 
 IDENT=re.compile(r'[0-9a-f]{32}\Z')
+STATION_FILES=('station_review.json','station_layout.json','station_evidence.json','station_sources.json','standard.aml')
 DEFAULT_APPROVAL_NOTE='用户已确认核对当前组件版本的参数、建模近似、预览与检查报告；未填写补充说明。'
 
 
@@ -40,8 +44,9 @@ class SceneWorkbench:
         self.library=ComponentLibrary(self.root/'component_library')
         self.author_factory=author_factory or self._default_author
         self.lock=threading.RLock();self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='device-scene')
+        self.record_lock=threading.Lock()
         self.active=None;self.control=None;self.geometry_cache={};self.joint_previews={};self.mesh_buffers={}
-        self.assembly_previews={}
+        self.assembly_previews={};self.robotcell_motion_frame=None;self.robotcell_motion_progress=None
         for p in self.root.glob('tasks/*/web.json'):
             record=read_json(p)
             if record.get('busy'):
@@ -73,13 +78,15 @@ class SceneWorkbench:
 
     def _record(self,ident):
         path=self.directory(ident)/'web.json'
-        if not path.is_file():raise SceneWebError('场景任务不存在',404)
-        return read_json(path)
+        with self.record_lock:
+            if not path.is_file():raise SceneWebError('场景任务不存在',404)
+            return read_json(path)
 
     def _save(self,record):
         record['revision']+=1;record['updated_at']=time.time()
-        path=self.directory(record['id'])/'web.json';temporary=path.with_suffix('.tmp')
-        write_json(temporary,record);temporary.replace(path)
+        path=self.directory(record['id'])/'web.json'
+        with self.record_lock:
+            write_json(path,record)
 
     def _update(self,ident,**fields):
         with self.lock:
@@ -201,6 +208,14 @@ class SceneWorkbench:
                                           progress=lambda message:self._log(ident,message),preview=self.assembly_publisher(ident))
                     write_json(folder/'resource_choices.json',choices)
                     self._update(ident,scene_kind=name)
+                if result.get('robotcell_position_io'):
+                    source_name=Path(result['source']['file']).name
+                    scene_name=self._record(ident)['scene_kind']
+                    snapshot=(folder/scene_name/'source'/source_name).read_bytes()
+                    if snapshot!=(folder/'input.aml').read_bytes():
+                        raise SceneWebError('导入时源 AML 已变化，请重新选择文件',layer='resource_import')
+                    (folder/'standard.aml').write_bytes(snapshot)
+                    self._update(ident,robotcell=True,robotcell_input='embedded')
                 self._update(ident,preview_revision=1)
                 if result.get('assembly',{}).get('compiled') and not result['assembly'].get('actual_geoms',0):
                     self._log(ident,'AML 已解析，但未加载三维几何；请通过原始 AML 完整路径导入关联资源，或在检查结果中补充模型')
@@ -212,6 +227,462 @@ class SceneWorkbench:
     def resolve_resource(self,data):
         from .resource_workflow import resolve
         return resolve(self,data)
+
+    @staticmethod
+    def _manual_io(data):
+        mapping=data.get('mapping')
+        upload=data.get('io')
+        if upload is not None:
+            if mapping is not None or not isinstance(upload,dict):
+                raise SceneWebError('请提供一份人工 IO JSON')
+            name,text=upload.get('name'),upload.get('text')
+            if not isinstance(name,str) or not name.lower().endswith('.json') or not isinstance(text,str) or not 0<len(text.encode('utf8'))<=512*1024:
+                raise SceneWebError('请选择非空且不超过512 KiB的人工 IO JSON')
+            def unique_fields(pairs):
+                item=dict(pairs)
+                if len(item)!=len(pairs):raise ValueError('出现重复字段')
+                return item
+            try:mapping=json.loads(text.removeprefix('\ufeff'),object_pairs_hook=unique_fields)
+            except ValueError as exc:raise SceneWebError('人工 IO JSON 无法解析：'+str(exc)) from exc
+        if mapping is not None:
+            if not isinstance(mapping,dict) or not isinstance(mapping.get('io_list'),list) or not mapping['io_list']:
+                raise SceneWebError('人工 IO JSON 必须提供非空 io_list')
+            try:payload=json.dumps(mapping,ensure_ascii=False,allow_nan=False).encode('utf8')
+            except (ValueError,TypeError) as exc:raise SceneWebError('人工 IO JSON 含无效值') from exc
+            if len(payload)>512*1024:raise SceneWebError('人工 IO JSON 不得超过512 KiB')
+            mapping=json.loads(payload)
+        return mapping
+
+    def prepare_station(self,data):
+        """Collect source evidence and prepare a station layout without connecting to a PLC."""
+        aml=data.get('aml_path');dae=data.get('dae_paths')
+        if (aml is None)==(dae is None) or (dae is not None and (not isinstance(dae,list) or len(dae)<2)):
+            raise SceneWebError('请选择两份或更多独立 DAE，或一份已有 AML 资源包')
+
+        def source_path(value,suffix):
+            if not isinstance(value,str) or not value.strip():
+                raise SceneWebError('请输入后端主机上的 '+suffix.upper()[1:]+' 文件完整路径')
+            try:source=Path(value.strip()).expanduser().resolve()
+            except (OSError,RuntimeError,ValueError) as exc:raise SceneWebError('源文件路径无效') from exc
+            if source.suffix.lower()!=suffix or not source.is_file():
+                raise SceneWebError('后端主机上找不到指定的 '+suffix.upper()[1:]+' 文件：'+source.name)
+            return source
+
+        aml_path=source_path(aml,'.aml') if aml is not None else None
+        dae_paths=[source_path(path,'.dae') for path in dae] if dae is not None else None
+        if dae_paths and len(set(dae_paths))!=len(dae_paths):
+            raise SceneWebError('请删除重复的 DAE 路径')
+        request=data.get('request')
+        if not isinstance(request,str) or not request.strip() or len(request)>12000:
+            raise SceneWebError('请填写工位布局与工艺要求，最多12000字')
+        mapping=self._manual_io(data)
+        if dae_paths is not None and mapping is not None:
+            raise SceneWebError('人工 IO 地址表适用于 AML 工位输入')
+        require_approval=data.get('require_layout_approval',False);run_motion=data.get('run_motion',False)
+        if type(require_approval) is not bool or type(run_motion) is not bool:
+            raise SceneWebError('布局确认与运动验证选项必须是布尔值')
+        layout=data.get('layout')
+        if layout is not None and not isinstance(layout,dict):raise SceneWebError('工位布局必须是 JSON 对象')
+        with self.lock:
+            if self.active:raise SceneWebError('另一个设备场景正在处理，请稍后重试',409)
+            ident=uuid.uuid4().hex;folder=self.directory(ident);folder.mkdir(parents=True)
+            source=aml_path or dae_paths[0]
+            name=source.name if not dae_paths or len(dae_paths)==1 else f'{source.name} 等 {len(dae_paths)} 个设备模型'
+            record={'id':ident,'revision':0,'name':name,'created_at':time.time(),'parent':None,
+                    'request':request.strip(),'method':'station','resource_package':True,'station_task':True,
+                    'busy':False,'phase':'draft','logs':[],'scene_kind':'imported_scene','error':None,
+                    'preview_revision':0,'resource_aliases':{},'station_input':'aml' if aml_path else 'dae',
+                    'station_run_motion':run_motion}
+            inputs={'aml_path':str(aml_path) if aml_path else None,
+                    'dae_paths':[str(path) for path in dae_paths] if dae_paths else None,'mapping':mapping,
+                    'require_layout_approval':require_approval}
+            write_json(folder/'station_inputs.json',inputs)
+            write_json(folder/'web.json',record)
+            self._start_station(record,folder,inputs,layout=layout)
+            return self.state(ident)
+
+    def confirm_station_layout(self,data):
+        """Bind the explicit approval to the exact proposal and current task revision."""
+        ident=data.get('task')
+        if data.get('confirmed') is not True:
+            raise SceneWebError('请先核对并确认当前工位布局方案')
+        with self.lock:
+            record=self._record(ident);folder=self.directory(ident)
+            if not record.get('station_task'):
+                raise SceneWebError('请选择工位布局审查任务',409)
+            revision=data.get('revision')
+            if type(revision) is not int or revision!=record['revision'] or self.active or record['busy']:
+                raise SceneWebError('场景版本已更新或正在处理，请刷新后重试',409)
+            review_path=folder/'station_review.json';layout_path=folder/'station_layout.json'
+            if not review_path.is_file() or read_json(review_path).get('status')!='awaiting_layout_approval' or not layout_path.is_file():
+                raise SceneWebError('当前工位没有待确认的布局方案',409)
+            layout=read_json(layout_path)
+            if data.get('layout_sha256')!=digest(layout):
+                raise SceneWebError('工位布局方案已更新，请重新核对',409)
+            record['station_layout_approved_sha256']=data['layout_sha256']
+            self._start_station(record,folder,read_json(folder/'station_inputs.json'),layout=layout,approved=True)
+            return self.state(ident)
+
+    def _start_station(self,record,folder,inputs,*,layout=None,approved=False):
+        from .robotcell_station_workflow import build_station_task
+
+        ident=record['id']
+        def run():
+            progress=lambda message:self._log(ident,message)
+            aml_path=Path(inputs['aml_path']) if inputs['aml_path'] else None
+            dae_paths=[Path(path) for path in inputs['dae_paths']] if inputs['dae_paths'] else None
+            result=build_station_task(folder,dae_paths=dae_paths,aml_path=aml_path,mapping=inputs['mapping'],
+                request=record['request'],layout=layout,client=self._review_client(),progress=progress,
+                preview=self.assembly_publisher(ident),require_layout_approval=inputs['require_layout_approval'],
+                layout_approved=approved)
+            self._finish_station_review(record,folder,result,progress)
+
+        self._start(record,'assembling_station' if approved else 'reviewing_station',run)
+
+    def recheck_station_motion(self,data):
+        from .robotcell_station_workflow import can_review_assembled_station,review_assembled_station
+
+        ident,revision=data.get('task'),data.get('revision')
+        request=data.get('request')
+        if not isinstance(request,str) or not request.strip() or len(request)>12000:
+            raise SceneWebError('请填写待重新审查的工艺要求，最多 12000 字')
+        with self.lock:
+            record=self._record(ident)
+            folder=self.directory(ident)
+            if type(revision) is not int or revision!=record['revision'] or self.active or record['busy']:
+                raise SceneWebError('场景版本已更新或正在处理，请刷新后重试',409)
+            review_path=folder/'station_review.json'
+            if (not record.get('station_task') or not review_path.is_file()
+                    or not can_review_assembled_station(read_json(review_path))):
+                raise SceneWebError('当前工位没有等待复核的已装配工艺',409)
+            record['request']=request.strip()
+
+            def run():
+                progress=lambda message:self._log(ident,message)
+                progress('Agent 重新审查当前工艺，复用已绑定工位')
+                result=review_assembled_station(folder,record['request'],client=self._review_client())
+                self._finish_station_review(record,folder,result,progress)
+
+            self._start(record,'reviewing_station',run)
+            return self.state(ident)
+
+    def _finish_station_review(self,record,folder,result,progress):
+        from .resource_workflow import persist_source
+        from .robotcell_station_workflow import can_review_assembled_station
+
+        self.control.check()
+        ident=record['id']
+        review=result['review'];manifest=result.get('report')
+        messages={'awaiting_layout_approval':'工位布局待确认，请查看布局依据和方案',
+                  'needs_clarification':'工位输入需要澄清，请查看布局审查',
+                  'blocked':'工位审查未通过，请查看布局审查'}
+        if can_review_assembled_station(review):
+            messages.update(needs_clarification='工艺待澄清，装配和 IO 绑定已通过',
+                            blocked='工艺审查未通过，请查看 OPC UA 运动验证中的审查意见')
+        if review.get('status')!='assembled':
+            progress(messages.get(review.get('status'),'工位审查已结束，请查看检查结果'))
+            return
+        if not manifest or not manifest.get('assembly',{}).get('compiled'):
+            raise SceneWebError('工位装配未完成，请查看装配与资源证据',layer='resource_import')
+        persist_source(folder,folder/record['scene_kind'])
+        points=(manifest.get('robotcell_position_io') or {}).get('io_list',[])
+        owners={point['component_id'] for point in points if point.get('role')=='target'}
+        fields={'preview_revision':record['preview_revision']+1,'station_multi_io':len(owners)>1}
+        if points:fields.update(robotcell=True,robotcell_input='station')
+        self._update(ident,**fields)
+        progress('工位场景已装配，可查看 IO 绑定和工艺运动验证')
+        if record.get('station_run_motion'):
+            self._run_station_motion(ident,review.get('motion_request'))
+
+    def _run_station_motion(self,ident,request):
+        from .package_web import robotcell_motion_config
+
+        config=robotcell_motion_config()
+        notice=None
+        if not isinstance(request,str) or not request.strip() or len(request)>12000:
+            notice='工位已装配。请填写明确的设备、关节和运动指令后运行 PLC 验证。'
+        elif config is None:
+            notice='工位已装配。工作台尚未配置专用 OPC UA OpenPLC 测试环境。'
+        else:
+            try:
+                with self.lock:
+                    revision=self._record(ident)['revision']
+                    record,folder,scene,aml=self._bound_robotcell(ident,revision,continuing=True)
+                    run=self._prepare_robotcell_motion(record,folder,scene,aml,request.strip(),config)
+                    record.update(phase='moving_robotcell',stage='正在准备 OPC UA 工艺运动验证')
+                    self._save(record)
+            except SceneWebError as exc:
+                notice='工位已装配。'+str(exc)
+            else:
+                run()
+                return
+        self._update(ident,station_motion_notice=notice)
+        self._log(ident,notice)
+
+    def _review_client(self):
+        class ReviewClient:
+            client=None
+
+            def chat_completions(proxy,*args,**kwargs):
+                if proxy.client is None:proxy.client=self.author_factory(self.control).client
+                return proxy.client.chat_completions(*args,**kwargs)
+
+        return ReviewClient()
+
+    def prepare_robotcell(self,data):
+        """Prepare a new RobotCell task without configuring or connecting a PLC."""
+        from .robotcell_workflow import build_robotcell_task
+        from .resource_workflow import persist_source
+
+        raw_path,model_path=data.get('path'),data.get('model_path')
+        if bool(raw_path)==bool(model_path):
+            raise SceneWebError('请选择一个原始 AML 资源包或一份 DAE 关节模型')
+        raw=model_path or raw_path
+        source=Path(raw.strip()).expanduser().resolve() if isinstance(raw,str) and raw.strip() else None
+        suffix='.dae' if model_path else '.aml'
+        if not source or not source.is_file() or source.suffix.lower()!=suffix:
+            raise SceneWebError('请输入后端主机上的 '+suffix.upper().lstrip('.')+' 文件完整路径，并保留关联资源目录')
+        request=data.get('request','')
+        if request is None:request=''
+        if not isinstance(request,str) or len(request)>12000:
+            raise SceneWebError('自然语言工艺需求必须为文本，最多12000字')
+        component_id,joint_ids=data.get('component_id'),data.get('joint_ids')
+        if component_id is not None and (not isinstance(component_id,str) or not component_id.strip()):
+            raise SceneWebError('组件 ID 必须与源模型中的标识一致')
+        if joint_ids is not None and (not isinstance(joint_ids,list) or not joint_ids
+                or any(not isinstance(value,str) or not value.strip() for value in joint_ids)
+                or len(set(joint_ids))!=len(joint_ids)):
+            raise SceneWebError('关节 ID 须为不重复的源关节标识列表')
+        mapping=self._manual_io(data)
+        aliases=data.get('aliases') or {}
+        if not isinstance(aliases,dict) or any(not isinstance(k,str) or not isinstance(v,str) for k,v in aliases.items()):
+            raise SceneWebError('资源路径修正必须是字符串映射')
+        with self.lock:
+            if self.active:raise SceneWebError('另一个设备场景正在处理，请稍后重试',409)
+            ident=uuid.uuid4().hex;folder=self.directory(ident);folder.mkdir(parents=True)
+            record={'id':ident,'revision':0,'name':source.name,'created_at':time.time(),'parent':None,
+                    'request':request.strip(),'method':'robotcell','resource_package':True,'robotcell':True,
+                    'busy':False,'phase':'draft','logs':[],'scene_kind':'imported_scene','error':None,
+                    'preview_revision':0,'resource_aliases':aliases,
+                    'robotcell_input':'model' if model_path else 'aml',
+                    'robotcell_authoring_source':str(source)}
+            write_json(folder/'web.json',record)
+            def run():
+                def report(message):self._log(ident,message)
+                source_aml,model=(None,source) if model_path else (source,None)
+                result=build_robotcell_task(source_aml,mapping,record['request'],folder,
+                    model_path=model,component_id=component_id,joint_ids=joint_ids,aliases=aliases,
+                    client=self._review_client(),progress=report,preview=self.assembly_publisher(ident))
+                self.control.check()
+                review=result['review'];manifest=result.get('report')
+                if not review['ok']:
+                    if review['status']=='needs_clarification':report('工艺需求需要澄清，请查看检查结果')
+                    else:report('RobotCell 输入审查未通过，请查看检查结果')
+                    return
+                if not manifest or not manifest.get('assembly',{}).get('compiled'):
+                    raise SceneWebError('RobotCell 装配未完成，请查看装配与资源证据',layer='resource_import')
+                persist_source(folder,folder/record['scene_kind'])
+                self._update(ident,preview_revision=1)
+                binding=manifest['assembly'].get('robotcell_io',{})
+                report('已装配场景；'+('组件 IO 已绑定，等待独立检验' if binding.get('status')=='bound' else '请查看组件 IO 绑定结果'))
+            self._start(record,'preparing_robotcell',run)
+            return self.state(ident)
+
+    def _bound_robotcell(self,ident,revision,*,continuing=False):
+        from .package_web import embedded_record,robotcell_source
+
+        folder=self.directory(ident)
+        record=self._record(ident)
+        if record.get('resource_package'):
+            record=embedded_record(record,folder)
+        if record.get('station_task'):
+            review=folder/'station_review.json'
+            if not review.is_file() or read_json(review).get('status')!='assembled':
+                raise SceneWebError('请先完成工位布局审查、装配与 IO 绑定',409)
+        if not record.get('robotcell'):
+            raise SceneWebError('请选择已准备的 RobotCell 项目',409)
+        running_other=(self.active or record['busy']) and not (continuing and self.active==ident and record['busy'])
+        if type(revision) is not int or revision!=record['revision'] or running_other:
+            raise SceneWebError('场景版本已更新或设备场景正在处理，请刷新后重试',409)
+        scene=folder/record['scene_kind'];aml=robotcell_source(record,folder)
+        proof=scene/'robotcell_io_bindings.json';model=scene/'scene.xml'
+        if not aml.is_file() or not proof.is_file() or not model.is_file():
+            raise SceneWebError('请先完成 RobotCell 装配和 IO 绑定',409)
+        binding=read_json(proof)
+        if (binding.get('status')!='bound' or binding.get('scene_sha256')!=hashlib.sha256(model.read_bytes()).hexdigest()
+                or binding.get('aml_sha256')!=hashlib.sha256(aml.read_bytes()).hexdigest()):
+            raise SceneWebError('请先解决 RobotCell 组件 IO 绑定问题',409)
+        return record,folder,scene,aml
+
+    def verify_robotcell(self,data):
+        """Run the narrowly scoped component IO test after explicit user selection."""
+        from .robotcell_io import verify_robotcell
+
+        ident,revision=data.get('task'),data.get('revision')
+        offline=data.get('offline',False)
+        if type(offline) is not bool:raise SceneWebError('无效的 IO 检验方式')
+        settings=data.get('settings')
+        if not isinstance(settings,dict):raise SceneWebError('请填写本次 IO 检验参数')
+        cycle=settings.get('cycle_hz');timeout=settings.get('command_timeout_s');speed=settings.get('max_speed_deg_s')
+        for label,value in (('采样频率',cycle),('指令超时',timeout),('关节速度上限',speed)):
+            if type(value) not in (int,float) or not math.isfinite(value) or value<=0:
+                raise SceneWebError(label+'必须为正数')
+        runtime={}
+        if not offline:
+            if data.get('confirmed') is not True:raise SceneWebError('请确认目标为专用测试 OpenPLC Runtime')
+            host,port,url=settings.get('host'),settings.get('port'),settings.get('web_url')
+            if not isinstance(host,str) or not host.strip() or type(port) is not int or not 1<=port<=65535 or not isinstance(url,str):
+                raise SceneWebError('请填写专用测试 Runtime 的 Web 地址、Modbus 主机和端口')
+            try:
+                parsed=urlsplit(url)
+                valid=parsed.scheme in ('http','https') and parsed.hostname and parsed.port!=0 and not (
+                    parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path.rstrip('/'))
+            except ValueError:valid=False
+            if not valid:raise SceneWebError('OpenPLC Web 地址必须是 HTTP 或 HTTPS 根地址')
+            runtime={'host':host.strip(),'port':port,'web_url':url.rstrip('/')}
+
+        with self.lock:
+            record,folder,scene,aml=self._bound_robotcell(ident,revision)
+            if record.get('station_multi_io'):
+                raise SceneWebError('多设备工位请选择 OPC UA 工艺运动验证',409)
+            subdir='robotcell_io/'+uuid.uuid4().hex
+            record['robotcell_verification']=subdir
+            record['robotcell_verification_scene']=record['scene_kind']
+            record['robotcell_verification_revision']=record['preview_revision']
+            output=confined(folder,subdir)
+            def run():
+                verify_robotcell(aml,scene,output,adapter={'cycle_hz':cycle,'command_timeout_s':timeout,'runtime':runtime},
+                    motion={'max_speed_deg_s':speed},offline=offline,cancelled=self.control.check,
+                    progress=lambda message:self._log(ident,message))
+                self._log(ident,'组件独立 IO 检验已结束，请查看检查结果')
+            self._start(record,'verifying_robotcell',run)
+            return self.state(ident)
+
+    def robotcell_motion(self,data):
+        """Generate and explicitly deploy task PLCopen to the operator's isolated OPC UA runtime."""
+        from .package_web import robotcell_motion_config
+
+        ident,revision=data.get('task'),data.get('revision')
+        request=data.get('request')
+        if not isinstance(request,str) or not request.strip() or len(request)>12000:
+            raise SceneWebError('请填写设备名称、关节和运动要求，最多 12000 字')
+        request=request.strip()
+        config=robotcell_motion_config()
+        if config is None:
+            raise SceneWebError('工作台尚未配置专用 OPC UA OpenPLC 测试环境',409)
+
+        with self.lock:
+            record,folder,scene,aml=self._bound_robotcell(ident,revision)
+            run=self._prepare_robotcell_motion(record,folder,scene,aml,request,config)
+            self._start(record,'moving_robotcell',run)
+            return self.state(ident)
+
+    def _prepare_robotcell_motion(self,record,folder,scene,aml,request,config):
+        from .package_web import MOTION_REPLAY,motion_pose,motion_sample,motion_transform_indices
+        from .robotcell_opcua_run import verify_opcua_motion
+
+        ident=record['id']
+        if not self.state(ident)['robotcell_setup']['can_verify']:
+            raise SceneWebError('请先完成 RobotCell 几何装配和组件关节绑定',409)
+        run_id=uuid.uuid4().hex
+        subdir='robotcell_motion/'+run_id
+        record.update(robotcell_motion=subdir,robotcell_motion_scene=record['scene_kind'],
+                      robotcell_motion_revision=record['preview_revision'],robotcell_motion_request=request)
+        output=confined(folder,subdir)
+        proof=read_json(scene/'robotcell_io_bindings.json')
+        review=read_json(folder/'station_review.json') if record.get('station_task') else {}
+        cartesian_actions=review.get('cartesian_actions') if request==review.get('motion_request') else None
+
+        def run():
+            control=self.control
+            frames=[];milestones={};indices=None;last_time=None;last_scan=None;captured=0;stride=1
+            capture_all=None
+            notes=[]
+
+            def progress(message):
+                control.check()
+                notes.append({'time':time.time(),'message':message})
+                self.robotcell_motion_progress=(ident,message)
+
+            def capture(sample,bound):
+                nonlocal indices,captured,stride
+                if indices is None:indices=motion_transform_indices(bound)
+                captured+=1
+                pose={'sequence':captured,'sample':sample,**motion_pose(bound.data,indices)}
+                # Bound replay size for long moves or unusually detailed assemblies.
+                limit=max(2,min(1200,33000//max(1,len(indices['link_bodies']))))
+                if len(frames)>=limit:
+                    frames[:]=frames[::2];stride*=2
+                if (captured-1)%stride==0:frames.append(pose)
+                self.robotcell_motion_frame=(ident,{'run':run_id,'indices':indices,'frame':pose})
+                return pose
+
+            def frame(event,bound):
+                nonlocal last_time,last_scan,capture_all
+                if capture_all is None:
+                    capture_all=(output/'cartesian_plan.json').is_file()
+                sample=motion_sample(event)
+                last_scan=(sample,bound)
+                measurement = event.get('cartesian') or event.get('transfer') or {}
+                if measurement.get('reached') and event['state'] not in milestones:
+                    milestones[event['state']]=capture(sample,bound)
+                    last_time=event['t_s']
+                    return
+                if capture_all or last_time is None or event['t_s']-last_time>=.099:
+                    last_time=event['t_s'];capture(sample,bound)
+
+            try:
+                options={'cartesian_actions':cartesian_actions} if cartesian_actions else {}
+                report=verify_opcua_motion(aml,scene,output,request,
+                    author_factory=lambda _unused:self.author_factory(control),
+                    adapter={'scene_dir':str(scene),'cycle_hz':30,'command_timeout_s':2},
+                    motion={'max_speed_deg_s':30},cancelled=control.check,
+                    progress=progress,frame=frame,**config,**options)
+                if last_scan is not None:
+                    events=report.get('events',[])
+                    sample=motion_sample(events[-1],events[:-1]) if events else last_scan[0]
+                    if frames[-1]['sample']!=sample:
+                        final=capture(sample,last_scan[1])
+                        if frames[-1] is not final:frames.append(final)
+                    if milestones:
+                        by_sequence={pose['sequence']:pose for pose in [*frames,*milestones.values()]}
+                        frames=[by_sequence[key] for key in sorted(by_sequence)]
+                    write_json(output/MOTION_REPLAY,{'run':run_id,'indices':indices,'frames':frames,
+                        **{key:proof[key] for key in ('aml_sha256','scene_sha256')}})
+                progress('OPC UA 运动验证已结束，请查看运行报告')
+            finally:
+                self.robotcell_motion_frame=None
+                with self.lock:
+                    self.robotcell_motion_progress=None
+                    if notes:
+                        latest=self._record(ident)
+                        latest.update(logs=(latest['logs']+notes)[-800:],stage=notes[-1]['message'])
+                        self._save(latest)
+
+        return run
+
+    def robotcell_motion_view(self,ident,run,replay=False,*,after=0):
+        """Read the current task's actual scan pose or its recorded trajectory."""
+        from .package_web import MOTION_REPLAY,embedded_record,motion_directory,robotcell_source
+
+        record=self._record(ident);folder=self.directory(ident)
+        directory=motion_directory(record)
+        if not IDENT.fullmatch(run) or directory!='robotcell_motion/'+run:
+            raise SceneWebError('此运动批次已不是当前场景版本',409)
+        active=self.robotcell_motion_frame
+        if not replay:
+            if active and active[0]==ident and active[1]['run']==run and active[1]['frame']['sequence']>after:
+                return active[1]
+            return {'run':run,'frame':None}
+        path=confined(folder,directory+'/'+MOTION_REPLAY)
+        if not path.is_file():raise SceneWebError('当前运动批次尚无三维采样记录',404)
+        motion=read_json(path)
+        scene=folder/record['scene_kind']/'scene.xml'
+        aml=robotcell_source(embedded_record(record,folder),folder)
+        for key,source in (('scene_sha256',scene),('aml_sha256',aml)):
+            if not source.is_file() or motion.get(key)!=hashlib.sha256(source.read_bytes()).hexdigest():
+                raise SceneWebError('AML 或场景已变化，三维采样已过期',409)
+        return motion
 
     def create(self,data, *, parse_only=False):
         source_ir=None;source_parent=None
@@ -417,7 +888,8 @@ class SceneWorkbench:
         with self.lock:
             record=self._record(ident)
             if self.active!=ident or not self.control:raise SceneWebError('该任务当前没有运行中的操作',409)
-            self.control.request();record.update(phase='stopping',stage='正在停止；当前几何导出结束后保留结果并退出')
+            stage='正在停止 OPC UA 运动验证' if record['phase']=='moving_robotcell' else '正在停止；当前几何导出结束后保留结果并退出'
+            self.control.request();record.update(phase='stopping',stage=stage)
             self._save(record);return self.state(ident)
 
     def edit(self,data):
@@ -531,20 +1003,76 @@ class SceneWorkbench:
             return {'retired_tasks':ids,'cache_status':'pending' if cache_error else 'cleared',
                     'cache_error':cache_error,'listing':self.listing()}
 
-    def state(self,ident):
+    def _package_state(self,ident,record,folder):
+        # Read atomic task files and immutable motion snapshots without waiting
+        # for a concurrent geometry request to compile the viewer's model.
+        from .package_web import state
+        from .resource_resolution import ResourceLibrary
+        cached=self.joint_previews.get(ident)
+        preview=cached[1] if cached and cached[0]==self._preview_signature(folder/record['scene_kind']) else None
+        result=state(record,folder,bool(self.active and self.active!=ident),preview)
+        if record.get('phase')=='moving_robotcell':
+            frame,progress=self.robotcell_motion_frame,self.robotcell_motion_progress
+            motion=result['robotcell_setup']['motion']
+            if frame and frame[0]==ident and frame[1]['run']==motion.get('run'):
+                motion['sample']=frame[1]['frame']['sample']
+            if progress and progress[0]==ident:
+                result['stage']=progress[1]
+                if motion['status']=='running':motion['stage']=progress[1]
+        result['resource_library']=ResourceLibrary(self.root/'resource_library').entries()
+        if record.get('station_task'):
+            from .robotcell_station_workflow import can_review_assembled_station
+
+            review_path=folder/'station_review.json';layout_path=folder/'station_layout.json'
+            review=read_json(review_path) if review_path.is_file() else {}
+            layout=read_json(layout_path) if layout_path.is_file() else None
+            sources_path=folder/'station_sources.json'
+            sources=read_json(sources_path) if sources_path.is_file() else {}
+            source_devices=sources.get('inventory',{}).get('devices',[])
+            devices=[{**{key:device[key] for key in ('key','name','file','bounds_m') if key in device},
+                      'joint_count':len(device.get('joints',[]))} for device in source_devices]
+            result['station_setup']={'source_mode':record['station_input'],'review':review,'layout':layout,
+                'layout_sha256':digest(layout) if layout is not None else None,
+                'approved_sha256':record.get('station_layout_approved_sha256'),
+                'layout_origin':sources.get('layout_origin'),'devices':devices,
+                'multi_io':bool(record.get('station_multi_io')),'run_motion':bool(record.get('station_run_motion')),
+                'can_recheck_motion':bool(result.get('robotcell_setup',{}).get('can_verify')
+                                          and can_review_assembled_station(review)),
+                'motion_notice':record.get('station_motion_notice')}
+            if result.get('robotcell_setup') and review.get('status')!='assembled':
+                result['robotcell_setup']['can_verify']=False
+            result['files']=list(dict.fromkeys(result['files']+[name for name in STATION_FILES if (folder/name).is_file()]))
+        assembly=self.assembly_previews.get(ident)
+        if (record.get('busy') and record.get('phase') in ('importing','resolving','preparing_robotcell','reviewing_station','assembling_station')
+                and assembly and assembly.read()):
+            result['assembly_preview']={'token':assembly.token,'revision':assembly.revision}
+        return result
+
+    def _motion_update(self, record, folder, run):
+        """Project live status without rereading the assembly manifest on every poll."""
+        from .package_web import motion_directory, motion_files
+
+        directory = motion_directory(record)
+        phase, stage = record['phase'], record['stage']
+        stopping = phase == 'stopping' and stage == '正在停止 OPC UA 运动验证'
+        if (not record.get('busy') or directory != 'robotcell_motion/'+run
+                or not (phase == 'moving_robotcell' or stopping)):
+            return None
+        progress = self.robotcell_motion_progress
+        if not stopping and progress and progress[0] == record['id']:
+            stage = progress[1]
+        return {'busy': True, 'phase': phase, 'stage': stage, 'revision': record['revision'],
+                'motion_update': {'run': run, 'status': 'stopping' if stopping else 'running',
+                                  'stage': stage, 'files': motion_files(folder, directory)}}
+
+    def state(self,ident,*,motion_run=None):
+        record=self._record(ident);folder=self.directory(ident)
+        if record.get('resource_package'):
+            if motion_run and (update := self._motion_update(record, folder, motion_run)):
+                return update
+            return self._package_state(ident,record,folder)
         with self.lock:
-            record=self._record(ident);folder=self.directory(ident)
-            if record.get('resource_package'):
-                from .package_web import state
-                cached=self.joint_previews.get(ident)
-                preview=cached[1] if cached and cached[0]==self._preview_signature(folder/record['scene_kind']) else None
-                result=state(copy.deepcopy(record),folder,bool(self.active and self.active!=ident),preview)
-                from .resource_resolution import ResourceLibrary
-                result['resource_library']=ResourceLibrary(self.root/'resource_library').entries()
-                assembly=self.assembly_previews.get(ident)
-                if assembly and assembly.read():
-                    result['assembly_preview']={'token':assembly.token,'revision':assembly.revision}
-                return result
+            record=self._record(ident)
             result={**copy.deepcopy(record),'occupied':bool(self.active and self.active!=ident),'plc_acceptance':'not_run',
                     'model_requirements':copy.deepcopy(MODEL_REQUIREMENTS)}
             ir=read_json(folder/'device_ir.json') if (folder/'device_ir.json').exists() else None
@@ -625,24 +1153,64 @@ class SceneWorkbench:
             root=self.directory(ident)
             allowed=relative in {'input.aml','device_ir.json','task.json','patch.json','simulation_tests.json','robot_io_rules.json','test_safety.json','verification_parameters.json','io_test.xml','plc_test_contract.json'} or bool(re.fullmatch(
                 r'(?:candidate_scene|scene)/(?:scene\.xml|scene\.physical\.json|io_map\.json|assembly_checks\.json|behavior_checks\.json|behavior_replay\.json|model\.freeze\.json|preview\.png|validated_preview\.png|(?:selected_tests/)?(?:simulation_test_results\.json|test_replays/test_[a-f0-9]{20}\.json))',relative or ''))
-            if self._record(ident).get('resource_package'):
-                from .package_web import FILES
-                allowed=relative=='input.aml' or relative in {self._record(ident)['scene_kind']+'/'+f for f in FILES}
+            record=self._record(ident)
+            if record.get('resource_package'):
+                from .package_web import embedded_record,package_files,robotcell_source
+                record=embedded_record(record,root)
+                allowed=relative in package_files(record)
+                allowed=allowed or (record.get('station_task') and relative in STATION_FILES)
+                if allowed and relative=='standard.aml':relative=robotcell_source(record,root).name
         if not allowed:raise SceneWebError('此产物不可下载',403)
         path=confined(root,relative)
         if not path.is_file():raise SceneWebError('产物尚未生成',404)
         return path
 
-    def bundle(self,ident):
-        """MJCF downloads include referenced meshes, checks and editable sources."""
+    def download(self,ident,relative,component_type=None):
+        if relative=='io_list.json' and not component_type:
+            from .package_web import embedded_record,position_io_file,robotcell_source
+
+            with self.lock:
+                folder=self.directory(ident);record=self._record(ident)
+                if not record.get('resource_package'):
+                    raise SceneWebError('此产物不可下载',403)
+                record=embedded_record(record,folder)
+                if not record.get('robotcell'):raise SceneWebError('此产物不可下载',403)
+                aml=confined(folder,robotcell_source(record,folder).name)
+                if not (mapping:=position_io_file(aml)):
+                    raise SceneWebError('产物尚未生成',404)
+                return relative,mapping
+        path=self.file(ident,relative,component_type)
+        return ('standard.aml' if relative=='standard.aml' else path.name),path.read_bytes()
+
+    def bundle(self,ident,kind='model'):
+        """Download either the compiled model with meshes or the input resource closure."""
         import io
         import zipfile
         with self.lock:
             record=self._record(ident)
             if record['busy']:raise SceneWebError('请等待当前场景操作完成后再下载完整模型包',409)
             folder=self.directory(ident);scene=folder/record['scene_kind'];files={}
+            if kind=='source':
+                from .package_web import source_bundle,source_bundle_available
+
+                if not record.get('resource_package') or not (path:=scene/'package_manifest.json').is_file():
+                    raise SceneWebError('尚无可下载的装配源包',404)
+                report=read_json(path)
+                if not source_bundle_available(report):raise SceneWebError('尚无可下载的装配源包',404)
+                return source_bundle(folder,record['scene_kind'],report)
+            if kind!='model':raise SceneWebError('未知的场景下载类型')
+            if record.get('resource_package'):
+                from .package_web import embedded_record
+                record=embedded_record(record,folder)
             for name in ('input.aml','device_ir.json','task.json','patch.json','simulation_tests.json','robot_io_rules.json','test_safety.json','verification_parameters.json','io_test.xml','plc_test_contract.json'):
                 if (folder/name).is_file():files[name]=folder/name
+            mapping=None
+            if record.get('robotcell'):
+                from .package_web import package_files,position_io_file,robotcell_source
+                files.update({name:confined(folder,name) for name in package_files(record) if (folder/name).is_file()})
+                aml=confined(folder,robotcell_source(record,folder).name)
+                if aml.is_file():files['standard.aml']=aml
+                mapping=position_io_file(aml)
             if not (scene/'scene.xml').is_file():raise SceneWebError('场景尚未构建',404)
             extensions={'.xml','.json','.obj','.blend','.py','.png','.log'}
             if record.get('resource_package'):extensions.update({'.dae','.aml','.xsd'})
@@ -656,6 +1224,7 @@ class SceneWorkbench:
             stream=io.BytesIO()
             with zipfile.ZipFile(stream,'w',zipfile.ZIP_DEFLATED) as archive:
                 for name,path in files.items():archive.write(path,name)
+                if mapping:archive.writestr('io_list.json',mapping)
                 archive.writestr('README.txt',(
                     'AML resource assembly preview\nOpen '+record['scene_kind']+'/scene.xml with meshes/ intact.\n'
                     'Original AML/DAE/XSD/logic snapshots and mapping reports are included.\n'
@@ -738,13 +1307,15 @@ class SceneWorkbench:
             if record.get('resource_package'):
                 from .package_preview import assets
                 preview_assets,preview_quality=assets(m)
+            body_names=[mujoco.mj_id2name(m,mujoco.mjtObj.mjOBJ_BODY,i) for i in range(m.nbody)]
             visual_mesh_bodies={int(m.geom_bodyid[i]) for i in range(m.ngeom)
                 if int(m.geom_type[i])==int(mujoco.mjtGeom.mjGEOM_MESH) and not m.geom_contype[i] and not m.geom_conaffinity[i]}
             for i in range(m.ngeom):
                 g={'type':int(m.geom_type[i]),'size':m.geom_size[i].tolist(),'color':m.geom_rgba[i].tolist()}
                 body=int(m.geom_bodyid[i]);owner=None
+                if preview_assets is not None:g['body_name']=body_names[body]
                 while body:
-                    owner=owners.get(mujoco.mj_id2name(m,mujoco.mjtObj.mjOBJ_BODY,body))
+                    owner=owners.get(body_names[body])
                     if owner:break
                     body=int(m.body_parentid[body])
                 g['component_id']=owner
@@ -774,20 +1345,27 @@ class SceneWorkbench:
                 'geoms':geoms,'transforms':[list(map(float,p))+list(map(float,r.ravel())) for p,r in zip(d.geom_xpos,d.geom_xmat)],
                 'mechanism':describe_mechanism(ir,m) if ir else {'frames':[],'joints':[]},'body_transforms':body_transforms(d),
                 'source':'mujoco_compiled_device_model','candidate':meta['candidate']}
-            if preview_assets is not None:result.update(mesh_assets=preview_assets,preview_quality=preview_quality)
+            if preview_assets is not None:
+                body_parents={name:body_names[int(m.body_parentid[i])] for i,name in enumerate(body_names) if i and name}
+                result.update(mesh_assets=preview_assets,preview_quality=preview_quality,body_parents=body_parents,
+                              body_components=owners)
             from .joint_preview import JointPreview
             from .plc_preview import load_profile
+            native_robotcell=record.get('robotcell')
             if record.get('resource_package'):
-                components=read_json(folder/'package_manifest.json')['components']
+                source=read_json(folder/'package_manifest.json')
+                components=source['components']
+                native_robotcell=native_robotcell or bool(source.get('robotcell_position_io'))
                 records=read_json(folder/'assembly_checks.json').get('joint_records', [])
             else:
                 components=(ir or {}).get('components', [])
                 records=[]
             for _, old_preview in self.joint_previews.values():old_preview.close()
             preview=JointPreview(m,d,owners,components,records,include_bodies=not record.get('resource_package'),
-                                 plc_config=load_profile() if record.get('resource_package') else None)
-            from .agent_control import AgentControl
-            preview.agent=AgentControl(preview,folder,owners,records,self.author_factory)
+                                 plc_config=load_profile() if record.get('resource_package') and not native_robotcell else None)
+            if not native_robotcell:
+                from .agent_control import AgentControl
+                preview.agent=AgentControl(preview,folder,owners,records,self.author_factory)
             self.joint_previews={ident:(signature,preview)}
             result['joint_preview_version']=preview.version
             result['component_children']=preview.mechanical_children
