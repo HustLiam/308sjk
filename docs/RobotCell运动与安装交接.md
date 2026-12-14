@@ -2,6 +2,36 @@
 
 B 负责把设备的运动副、刚性随动件、安装端口和连接关系落实到 DAE，并给出可复验的随动预期。A 管理几何、实例及文件布局。C 根据主 DAE 和设备库独立生成、回读装配 AML。本文的 RobotCell 扩展是三方联调草案，沿用已有 IO 与 PLC 契约。
 
+## A 从 STEP 建立装配基线
+
+输入为 STEP AP242 Part 21 总装和它引用的外部 STEP 文件。将文件按 CAD 导出目录放好。命令中的 ST010 是本次装配根 ID。以下样件由脚本生成，尺寸和安装位姿专供回归测试。使用实际总装时，直接将 `--step` 指向入口文件，并按 CAD 的坐标约定选择 `--up-axis X`、`Y` 或 `Z`。默认 Z 向上。
+
+```powershell
+python -m pip install -r requirements-step.txt
+python examples/robotcell/step_fixture.py workspace/cad/ST010.step --external
+python -m src.agent.scene_agent.step_baseline --step workspace/cad/ST010.step --station-id ST010 --out workspace/a-draft
+```
+
+每次生成请使用新目录。示例的 AP242 总装引用 6 份 AP214 零件，取掉 `--external` 可生成单文件样件。两种模式都有 13 个实例，包含根装配、4 个设备实例和 8 个零件实例。两台机器人共用一份设备 DAE。其手臂原点按工位坐标分别位于 (430, 70, 260) mm 和 (970, 130, 230) mm。
+
+| 交接文件 | B 和 C 如何使用 |
+|---|---|
+| `index.json` | `instances` 按原始装配顺序列出每次安装的 ID、父 ID、名称、产品、原始路径、局部矩阵和世界矩阵。`devices` 是 B 的设备输入。`source.files` 记录各源文件协议、单位、外部引用和 SHA-256。 |
+| `layout.json` | 设备边界和角色的待核对清单。保留源摘要，按实例 ID 调整设备根，填写 `role` 和 `role_path`。 |
+| `Main.dae`、`dae_lib/` | 主场景引用设备根，设备文件在本地节点下引用 `parts/*.dae#part_root`。移动文件包时保留目录结构。设备里的 `link` 才是 B 应绑定的节点。 |
+| `baseline_check.json` | 逐实例比较 STEP 和 DAE 初态，另查零件引用、网格和摘要。位置容差 0.01 mm，角度容差 0.001°。三角化的弦偏差单独用 `--deflection-mm` 指定，默认 0.1 mm。 |
+
+**身份与位姿。** 实例 ID 由工位 ID 和装配树序号路径生成。相同输入重跑时 ID 稳定。CAD 重排或替换后须按新摘要复核归属。出现同名产品时，使用 `occurrence` 和实例 ID 定位。`definition` 是本次 XDE 文档中的产品标签，`source_geometry` 定位标签，`external_file_candidates` 只提供外部文件线索。矩阵按行存储、左乘列向量，平移为米。沿父链用 `world = parent_world @ local` 复算，向上轴在根部换算一次。RobotCell v1 的设备相对统一装配根定位，原始多级分组保留在 `instances`。选择设备根时，每个零件必须且只能被一台设备覆盖。
+
+**交给 B。** 首次扫描暂取总装直属子项作为设备候选，多个自由根则分别列出。B 可从原始路径定位有歧义的归属。将核对后的清单另存为 `workspace/layout.json`，再按下列命令出包。此时 B 可以按下文的字段约定向生成索引的副本补入关节、端口、配对和检查候选，或调用已有审查流程生成候选。静态位置无法证明两件之间存在固定安装。
+
+```powershell
+python -m src.agent.scene_agent.step_baseline --step workspace/cad/ST010.step --station-id ST010 --layout workspace/layout.json --out workspace/a-ready
+python -m src.agent.scene_agent.assembly_handoff review --index workspace/a-ready/index.json --resources workspace/a-ready --out workspace/review.json --page workspace/review.html
+```
+
+**交给 C。** B 审查完成后使用下文的 `build` 命令，提供同一份索引和资源根目录。写入器按已确认的设备副本写入绑定并生成主 DAE。A 再按 `q_init` 对照 STEP 各零件初态，写出 `validation/step_instances.json` 和 `validation/step_pose.json`。只有通过绑定、安装及运动检查的交接包才能作为正式输入。可用 `python -m pytest tests/test_step_baseline.py tests/test_step_motion_handoff.py -q` 复验合成总装，须安装 STEP 依赖且将仓库的 `src` 加入 PYTHONPATH。
+
 ## 先试跑公开样例
 
 在仓库根目录使用已安装场景依赖的 Python。构建和重放需要 NumPy、MuJoCo。只检查收到的交接包时用 Python 标准库即可。以下命令使用 PowerShell，每次构建请给一个新目录。

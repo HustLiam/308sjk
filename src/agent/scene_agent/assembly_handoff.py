@@ -124,6 +124,10 @@ def _finish(folder, design, resources, scenes, review):
     validation = folder / 'validation'
     joints = _author_devices(folder, design, resources, scenes)
     write_main(folder, design, joints)
+    if design.get('format') == 'robotcell.step_baseline/1':
+        from .step_baseline import verify_baseline
+        write_json(validation / 'step_pose.json', verify_baseline(folder, design))
+        write_json(validation / 'step_instances.json', design['instances'])
     write_json(validation / 'initial_pose.json', dict(station=design['station'], frame='station_m_Z_UP',
                                                       devices=design['devices'], joints=joints))
     write_json(validation / 'motion_checks.json', {'checks': design['checks']})
@@ -169,6 +173,8 @@ def _finish(folder, design, resources, scenes, review):
 def _build(source, root, out, review):
     out = Path(out).resolve()
     require(not out.exists(), '输出目录已存在，请使用新目录')
+    if source.get('format') == 'robotcell.step_baseline/1':
+        require(source['source']['grouping'] == 'provided', 'STEP 设备边界和角色待核对，请先提供 --layout')
     resources, scenes = load_devices(root, source['devices'])
     if review is None:
         require(source['source']['kind'] == 'public_aml_reference' and not source.get('joints'),
