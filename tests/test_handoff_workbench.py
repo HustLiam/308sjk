@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from src.agent.scene_agent.common import read_json
+from src.agent.scene_agent.common import read_json, write_json
 from src.agent.scene_agent.handoff_input import stage_input
 from src.agent.scene_agent.handoff_workbench import artifact, state, submit
 from src.agent.scene_agent.web import SceneWorkbench, SceneWebError
@@ -27,6 +27,7 @@ def _run(bench, op='start', old=None, **kw):
         kw.update(id=old['id'], revision=old['revision'])
     job = submit(bench, 'dae-'+op, kw)
     assert job['phase'] == 'busy'
+    bench.rail_executor.submit(lambda: None).result(timeout=30)
     bench.executor.submit(lambda: None).result(timeout=60)
     return state(bench, job['id'])
 
@@ -49,6 +50,79 @@ def _get(bench, result, n):
 def _page(bench, record):
     query = {'id': [record['id']], 'revision': [str(record['revision'])]}
     return artifact(bench, query, page=True)[0].decode('utf-8')
+
+
+def test_rail_exercise_reopens_in_flight_and_gives_independent_pending_previews(bench, monkeypatch):
+    from threading import Event
+    from src.agent.scene_agent import handoff_workbench as jobs
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('默认练习不应重新解析整套模型或生成两遍预览')
+
+    monkeypatch.setattr(jobs, 'build_motion_preview', unexpected)
+    monkeypatch.setattr(jobs, 'load_devices', unexpected)
+    block, station = Event(), Event()
+    slow_job = bench.executor.submit(station.wait, 45)
+    bench.rail_executor.submit(block.wait, 10)
+    try:
+        first = submit(bench, 'dae-start', dict(example='rail'))
+        again = submit(bench, 'dae-start', dict(example='rail'))
+        assert first['id'] == again['id'] and again['elapsed_seconds'] >= 0
+        assert '导轨练习' in again['message']
+        block.set()
+        bench.rail_executor.submit(lambda: None).result(timeout=30)
+        result = state(bench, first['id'])
+        assert not slow_job.done()
+    finally:
+        block.set()
+        station.set()
+    assert result['phase'] == 'pending' and 'elapsed_seconds' not in result
+    assert not result['versions'][0]['confirmed']
+    payload = json.loads(_page(bench, result).split('id="payload">')[1].split('</script>')[0])
+    good, bad = payload['preview']['variants']
+    assert good['passed'] and good['checks'] == 7 and len(good['axes']) == 7
+    assert not bad['passed'] and 'Kabel' in bad['error']
+    assert len(list((_path(bench, result).parent/'input').rglob('*.dae'))) == 76
+    forbidden = dict(_decisions(bench, result), choices=bad['choices'])
+    rejected = _run(bench, 'confirm', result, decisions=forbidden)
+    assert rejected['phase'] == 'needs_input' and '通过检查' in rejected['message']
+    second = _run(bench, example='rail')
+    assert second['id'] != first['id'] and second['phase'] == 'pending'
+    assert _get(bench, second, 0) == _get(bench, result, 0)
+    assert second['versions'][0]['downloads'] != result['versions'][0]['downloads']
+
+
+def test_rail_exercise_changes_fall_back_to_authoring(bench, monkeypatch, tmp_path):
+    from src.agent.scene_agent import handoff_input, rail_exercise
+
+    def live(folder, **kwargs):
+        raise ValueError('本次需要重建')
+
+    monkeypatch.setattr(handoff_input, 'stage_input', live)
+    custom = _run(bench, example='rail', request='导轨移动 60 mm')
+    assert custom['message'] == '本次需要重建'
+    monkeypatch.setattr(rail_exercise, 'PUBLIC', tmp_path)
+    (tmp_path/'AmlDocument.aml').write_text('<changed/>', encoding='utf-8')
+    changed = _run(bench, example='rail')
+    assert changed['message'] == '本次需要重建' and not changed['versions']
+    assert not (_path(bench, changed).parent/'input').exists()
+    assert rail_exercise._original(tmp_path/'AmlDocument.aml', sha256(b'<changed/>').hexdigest()) == b'<changed/>'
+    path = tmp_path/'example.dae'
+    path.write_bytes(b'a\r\nb')
+    assert rail_exercise._original(path, sha256(b'a\nb').hexdigest()) == b'a\nb'
+    with pytest.raises(ValueError):
+        rail_exercise._original(path, sha256(b'a\nc').hexdigest())
+
+
+def test_progress_does_not_require_input_metadata_in_saved_versions(bench):
+    first = _run(bench, example='static')
+    path = _path(bench, first).parent/'state.json'
+    old = read_json(path)
+    old.pop('inputs')
+    write_json(path, old)
+    revised = _run(bench, 'revise', first, feedback='反向转动30度')
+    assert revised['revision'] == 2 and revised['phase'] == 'pending'
+    assert _run(bench, 'confirm', revised, decisions=_decisions(bench, revised))['phase'] == 'confirmed'
 
 
 def test_online_uses_current_player_and_archived_data_without_changing_offline_file(bench):

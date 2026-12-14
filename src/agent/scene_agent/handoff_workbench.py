@@ -3,6 +3,7 @@ from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import time
 import uuid
 import zipfile
 
@@ -34,6 +35,9 @@ def _record(workbench, ident):
 
 def _public(record):
     result = deepcopy(record)
+    started = result.pop('started', None)
+    if started is not None and result['phase'] == 'busy':
+        result['elapsed_seconds'] = max(0, int(time.time() - started))
     result.pop('root', None)
     result.pop('source_hashes', None)
     for version in result['versions']:
@@ -198,19 +202,26 @@ def _progress(folder, record, message):
         write_json(folder / 'state.json', record)
 
 
-def _write_version(folder, record, source, root, feedback, summary, *, focus=None, notice=''):
+def _write_version(folder, record, source, root, feedback, summary, *, focus=None, notice='', example=None):
     revision = record['revision'] + 1
     target = folder / str(revision)
     if source.get('format') == 'robotcell.step_baseline/1' and source.get('joints'):
         _progress(folder, record, f"正在向 {len(source['devices'])} 台设备的装配中写入 {len(source['joints'])} 个运动副，并回读 DAE…")
-    sheet = prepare_review(source, root, feedback=feedback)
+    sheet = example['sheet'] if example else prepare_review(source, root, feedback=feedback)
     with TemporaryDirectory(dir=folder, prefix='.preview-') as tmp:
         stage = Path(tmp) / 'review'
         stage.mkdir()
         write_json(stage / 'index.json', source)
         write_json(stage / 'review.json', sheet)
-        preview = build_motion_preview(sheet, source, root, drafts=stage/'drafts',
-                                       progress=lambda message: _progress(folder, record, message))
+        if example:
+            from .rail_exercise import DRAFT
+            preview = example['preview']
+            draft = stage/'drafts/1'/DRAFT
+            draft.parent.mkdir(parents=True)
+            draft.write_bytes(example['draft'].encode('utf-8'))
+        else:
+            preview = build_motion_preview(sheet, source, root, drafts=stage/'drafts',
+                                           progress=lambda message: _progress(folder, record, message))
         variants = preview['variants']
         allowed = [i for i, v in enumerate(variants, 1) if reviewable(v)]
         static = 'parts' in preview
@@ -227,7 +238,8 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
     elif not allowed:
         message = '当前方案未通过运动检查，请根据预览继续修正。'
     else:
-        message = '已重新读取运动学 DAE 并验证随动，请预览后确认。'
+        message = ('已核对公开样例。请对比两种电缆归属，确认后将重新装配并验证运动。'
+                   if example else '已重新读取运动学 DAE 并验证随动，请预览后确认。')
         draft = target/'drafts'/str(allowed[0])
         if (draft/'step_pose.json').is_file():
             result = variants[allowed[0]-1]
@@ -260,11 +272,28 @@ def _feedback(source, root, text, workbench, data):
                          client=workbench._review_client() if data.get('use_agent') is True else None)
 
 
+def _rail_example(data):
+    return data.get('example') == 'rail' and not any(data.get(k) for k in ('path', 'joint_path', 'request'))
+
+
 def _start(workbench, folder, record, data):
     from .handoff_input import stage_input
     from .st010_motion import matches, propose
 
     example, path = data.get('example') or '', data.get('path') or ''
+    if _rail_example(data):
+        from .rail_exercise import restore
+        _progress(folder, record, '正在核对 ST010 导轨练习的公开 AML 和 DAE 文件…')
+        restored = restore(folder)
+        if restored:
+            sample, hashes = restored
+            source = sample['source']
+            record.update(root='input', source_hashes=hashes, nodes=sample['nodes'])
+            write_json(folder/'input-index.json', source)
+            _write_version(folder, record, source, folder/'input', '',
+                           'ST010 导轨练习 · 滑台移动 100 mm', example=sample)
+            return
+        _progress(folder, record, '样例预览不可用或资料已变化，正在从公开 AML 重新生成导轨练习…')
     if example == 'arm' or (not example and Path(path).suffix.lower() in ('.step', '.stp')):
         from .handoff_step import stage_step
         if example == 'arm':
@@ -274,6 +303,8 @@ def _start(workbench, folder, record, data):
         source, root = stage_input(folder, path=path, example=example, joint_path=data.get('joint_path') or '')
     root = Path(root).resolve()
     record['root'] = root.relative_to(folder.resolve()).as_posix()
+    if example == 'rail':
+        _progress(folder, record, '正在读取导轨组件和运动关系，准备电缆随动对照…')
     resources, scenes = load_devices(root, source['devices'])
     record['source_hashes'] = {name: info['sha256'] for name, info in resources.records.items()}
     if source['source'].get('kind') == 'step_motion' and source['source'].get('tip'):
@@ -323,6 +354,8 @@ def _revise(workbench, folder, record, data):
     path = folder / str(version['revision'])
     root = _checked_root(folder, record)
     source, sheet = read_json(path/'index.json'), read_json(path/'review.json')
+    if record.get('inputs', {}).get('example') == 'rail':
+        _progress(folder, record, '正在回读导轨练习的原始 DAE 并核对当前版本…')
     require(prepare_review(source, root, feedback=sheet['feedback'])['proposal_digest'] ==
             sheet['proposal_digest'], '原始资料已变化，请重新导入。')
     if data.get('proposal_digest') is not None:
@@ -362,10 +395,15 @@ def _confirm(folder, record, data):
     root = _checked_root(folder, record)
     sheet = apply_decisions(read_json(path/'review.json'), decisions)
     source = read_json(path/'index.json')
+    rail = record.get('inputs', {}).get('example') == 'rail'
+    if rail:
+        _progress(folder, record, '正在从原始 DAE 重建装配，用 MuJoCo 复验随动与复位…')
     with TemporaryDirectory(dir=path, prefix='.accept-') as tmp:
         stage = Path(tmp)
         package = stage/'package'
         result = build_handoff(source, root, package, sheet)
+        if rail:
+            _progress(folder, record, '运动复验通过，正在打包导轨、机械臂、夹爪和控制柜…')
         with zipfile.ZipFile(stage/'handoff.zip', 'x', compression=zipfile.ZIP_DEFLATED) as z:
             for f in sorted(package.rglob('*')):
                 if f.is_file():
@@ -395,7 +433,10 @@ def submit(workbench, action, data):
     with workbench.lock:
         if not hasattr(workbench, 'dae_jobs'):
             workbench.dae_jobs = set()
+        rail = action == 'dae-start' and _rail_example(data)
         if action == 'dae-start':
+            if rail and workbench.rail_job in workbench.dae_jobs:
+                return _public(_record(workbench, workbench.rail_job)[1])
             ident = uuid.uuid4().hex
             folder = _folder(workbench, ident)
             folder.mkdir(parents=True)
@@ -413,7 +454,10 @@ def submit(workbench, action, data):
                    'dae-confirm':'重建并检查 DAE 交接包…'}[action]
         if action == 'dae-revise' and data.get('force_agent') is True:
             message = '正在处理运动反馈，生成后会自动播放新版，等待你确认。'
-        record.update(phase='busy', message=message)
+        record.update(phase='busy', started=time.time(),
+                      message='正在打开 ST010 导轨练习…' if rail else message)
+        if rail:
+            workbench.rail_job = ident
         workbench.dae_jobs.add(ident)
         write_json(folder/'state.json', record)
         initial = _public(record)
@@ -432,7 +476,10 @@ def submit(workbench, action, data):
             finally:
                 with workbench.lock:
                     workbench.dae_jobs.discard(ident)
+                    if rail:
+                        workbench.rail_job = None
                     write_json(folder/'state.json', record)
 
-        workbench.executor.submit(process)
+        executor = workbench.rail_executor if rail else workbench.executor
+        executor.submit(process)
         return initial

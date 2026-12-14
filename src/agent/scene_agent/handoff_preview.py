@@ -146,6 +146,9 @@ def build_motion_preview(sheet, source, root, *, drafts=None, progress=None):
     """Stage and re-import up to eight alternatives. Checks are never approvals."""
     import mujoco
 
+    rail = source.get('source', {}).get('kind') == 'static_rail_exercise'
+    if rail and progress:
+        progress('正在核对导轨、机械臂、夹爪和控制柜的装配初态…')
     resources, baseline = load_devices(root, source['devices'])
     require(sheet['source_digest'] == _fingerprint(source, resources), '输入或 DAE 已变更，请重新审查')
     require(sheet['proposal_digest'] == _proposal_digest(sheet), '原始候选或问题已变更，请重新审查')
@@ -168,6 +171,9 @@ def build_motion_preview(sheet, source, root, *, drafts=None, progress=None):
         variant = dict(choices=list(choices), passed=False, error='', checks=0, axes=[])
         preview['variants'].append(variant)
         design = _project(source, candidates, choices)
+        step = f"方案 {len(preview['variants'])}/{preview['totalVariants']}"
+        if rail and progress:
+            progress(f'{step} · 正在写入导轨关节并回读电缆挂接关系…')
         try:
             with TemporaryDirectory(prefix='ab-preview-') as tmp:
                 folder = Path(tmp)
@@ -181,7 +187,7 @@ def build_motion_preview(sheet, source, root, *, drafts=None, progress=None):
                 mujoco.mj_kinematics(model, data)
                 keys = _body_keys(scenes, ids, data)
                 if base_keys is None:
-                    if progress and design.get('format') == 'robotcell.step_baseline/1':
+                    if progress and (rail or design.get('format') == 'robotcell.step_baseline/1'):
                         progress('正在读取几何实例并生成三维预览…')
                     preview['meshes'] = preview_meshes(written, scenes, ids, data)
                     base_keys = keys
@@ -200,7 +206,9 @@ def build_motion_preview(sheet, source, root, *, drafts=None, progress=None):
                 variant['missingMotion'] = any(visible.isdisjoint(a['moving']) for a in variant['axes'])
                 # Populate the proposed motion first so a failing alternative
                 # can be watched and compared without allowing its export.
-                if progress and design.get('format') == 'robotcell.step_baseline/1':
+                if rail and progress:
+                    progress(f'{step} · 正在用 MuJoCo 检查导轨随动和机械臂复位…')
+                elif progress and design.get('format') == 'robotcell.step_baseline/1':
                     progress(f"正在用 MuJoCo 复验 {len(design['checks'])} 项运动、随动和复位，并与 STEP 初态逐件比对…")
                 report = verify_motion(folder)
                 variant.update(passed=report['passed'], checks=len(report['results']))

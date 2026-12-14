@@ -44,6 +44,10 @@ class SceneWorkbench:
         self.library=ComponentLibrary(self.root/'component_library')
         self.author_factory=author_factory or self._default_author
         self.lock=threading.RLock();self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='device-scene')
+        # Opening the fixed rail exercise need not wait behind a station rebuild.
+        # Revisions, human confirmation and handoff still use the scene queue.
+        self.rail_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='dae-rail')
+        self.rail_job = None
         self.record_lock=threading.Lock()
         self.active=None;self.control=None;self.geometry_cache={};self.joint_previews={};self.mesh_buffers={}
         self.assembly_previews={};self.robotcell_motion_frame=None;self.robotcell_motion_progress=None
@@ -65,6 +69,7 @@ class SceneWorkbench:
     def close(self):
         with self.lock:
             if self.control:self.control.request()
+        self.rail_executor.shutdown(wait=True)
         self.executor.shutdown(wait=True)
         for _, preview in self.joint_previews.values():
             preview.close()

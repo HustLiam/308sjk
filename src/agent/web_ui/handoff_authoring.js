@@ -9,6 +9,11 @@ class DaeAuthoring {
     this.$ = name => dialog.querySelector('#ds-dae-' + name);
     this.generation = 0;
     const $ = this.$;
+    // Keep the clock outside the live region. Only announce actual stage changes.
+    this.elapsed = document.createElement('div');
+    this.elapsed.id = 'ds-dae-elapsed';
+    this.elapsed.hidden = true;
+    $('status').after(this.elapsed);
     $('close').onclick = () => dialog.close();
     $('reset').onclick = () => this.setup();
     $('intake').onclick = () => {dialog.close(); intake();};
@@ -103,8 +108,31 @@ class DaeAuthoring {
   clear() {
     this.generation++;
     clearTimeout(this.timer);
+    this.stopClock();
     this.state = this.version = this.frame = null;
     this.$('stage').replaceChildren();
+  }
+
+  showClock(seconds = 0) {
+    // The server includes queue time and may have started this task in another tab.
+    this.started = Math.min(this.started ?? Infinity, performance.now() - 1000 * seconds);
+    if (this.clock !== undefined) return;
+    const hint = this.recent().some(task => task.id === this.state.id) ?
+      '可关闭此窗口，稍后回到「运动学 DAE」继续上次任务。' : '关闭此窗口后任务仍会继续。';
+    const update = () => {
+      const n = Math.floor((performance.now() - this.started) / 1000);
+      const minutes = n >= 60 ? Math.floor(n / 60) + ' 分 ' : '';
+      this.elapsed.textContent = '已用时 ' + minutes + n % 60 + ' 秒 · ' + hint;
+    };
+    update();
+    this.elapsed.hidden = false;
+    this.clock = setInterval(update, 1000);
+  }
+
+  stopClock() {
+    clearInterval(this.clock);
+    this.clock = this.started = undefined;
+    this.elapsed.hidden = true;
   }
 
   setup(inputs = {}, supply = false) {
@@ -179,6 +207,7 @@ class DaeAuthoring {
 
   lock(busy) {
     this.busy = busy;
+    if (!busy) this.stopClock();
     for (const name of ['agent','start','reset','intake','resume','static','arm','rail','st010','versions','compare','edit-open','revise','joints-select','import'])
       this.$(name).disabled = busy;
     this.$('stage').inert = busy;
@@ -209,11 +238,14 @@ class DaeAuthoring {
   async submit(action, data) {
     const token = ++this.generation;
     const $ = this.$;
-    this.lock(true);
-    this.alert('');
-    $('status').hidden = false;
-    $('status').textContent = '正在读取运动任务…';
-    $('status').className = '';
+    const polling = this.busy && this.state?.phase === 'busy' && data === undefined;
+    if (!polling) {
+      this.lock(true);
+      this.alert('');
+      $('status').hidden = false;
+      $('status').textContent = '正在读取运动任务…';
+      $('status').className = '';
+    }
     try {
       if (data && action !== 'start') Object.assign(data, {id:this.state.id, revision:this.revision});
       const state = await this.api('/api/device-scene/dae-' + action, data);
@@ -224,9 +256,10 @@ class DaeAuthoring {
         this.recent({id:state.id, name:this.name(this.inputs) + ' · ' + state.id.slice(-6)});
       }
       this.state = state;
-      $('status').textContent = state.message;
+      if ($('status').textContent !== state.message) $('status').textContent = state.message;
       $('status').hidden = !state.message;
       if (state.phase === 'busy') {
+        this.showClock(state.elapsed_seconds);
         $('setup').hidden = true;
         $('edit').hidden = true;
         $('edit-open').setAttribute('aria-expanded','false');

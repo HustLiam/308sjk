@@ -6,6 +6,12 @@ const ready=v=>v.passed && v.axes.length>0 && !v.missingMotion && !v.missingRobo
 const mode=document.body.dataset.workbench, embedded=!!mode&&window.parent!==window;
 const activeReview=embedded&&mode!=='history', cad=data.preview.cad;
 let highlight, startFocus=data.focus, resumeAfterEdit=false, resumeAfterComment=false;
+// Also fix saved exercise pages served in the workbench. The comparison
+// buttons are visible only on the device with the proposed mounting change.
+if(!startFocus?.device && data.alternatives.length===1) {
+  const alt=data.alternatives[0];
+  if(device(alt.device)?.role==='rail') startFocus=alt;
+}
 const sec=4;
 let viewer, variant, deviceId, axes=[], solo=null, current=null, elapsed=0, delta=0;
 let playing=false, lastFrame, pending=false, full=false, usable=false;

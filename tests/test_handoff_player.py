@@ -18,12 +18,19 @@ def test_station_playlist_preserves_device_sequences_and_view_mode():
         replaceChildren(...items){this.children=items;},append(item){this.children.push(item);},
         setAttribute(k,v){this[k]=v;},prepend(){},addEventListener(){},querySelectorAll(){return [];}};
     }
-    function load(counts) {
+    function load(counts,exercise=false,focus=null) {
       const devices=Object.keys(counts).map(role=>({role,id:role,name:role}));
       const axes=devices.flatMap(({role})=>Array.from({length:counts[role]},(_,i)=>({
         role,device:role,label:'J'+(i+1),kind:'revolute',unit:'deg',delta:10,active:[1],moving:[1]})));
       const payload={devices,questions:[],alternatives:[],preview:{totalVariants:1,meshes:[{body:1}],
         variants:[{passed:true,axes,choices:[]}]}};
+      if(exercise) {
+        payload.focus=focus;
+        payload.alternatives=[{index:0,device:'rail',labels:['电缆随滑台移动','电缆留在底座']}];
+        payload.preview.totalVariants=2;
+        payload.preview.variants[0].choices=[1];
+        payload.preview.variants.push({passed:false,axes,choices:[2],error:'Kabel'});
+      }
       let redraw;
       const ui={}, get=id=>ui[id]??=element(), camera=[];
       get('payload').textContent=JSON.stringify(payload);
@@ -67,6 +74,18 @@ def test_station_playlist_preserves_device_sequences_and_view_mode():
     const arm=load({robot:6});
     assert.equal(arm.ui.groups.hidden,true);
     assert.equal(arm.ui.time.textContent,'0:00 / 0:24');
+    const rail=load({robot:6,rail:1},true);
+    assert.equal(rail.camera.at(-1),'rail');
+    assert.equal(rail.ui.variants.hidden,false);
+    assert.equal(rail.ui.variants.children[2].textContent,'电缆留在底座');
+    rail.ui.variants.children[2].onclick(); rail.frame();
+    assert.match(rail.ui.problem.textContent,/电缆没有跟随/);
+    assert.equal(rail.ui.approve.disabled,true);
+    rail.ui.variants.children[1].onclick(); rail.frame();
+    assert.equal(rail.ui.problem.hidden,true);
+    rail.ui.groups.children[0].onclick(); rail.frame();
+    assert.equal(rail.ui.time.textContent,'0:00 / 0:24');
+    assert.equal(load({robot:6,rail:1},true,{device:'robot'}).camera.at(-1),'robot');
     """
     result = subprocess.run([node, '-e', script], cwd=Path(__file__).resolve().parents[1],
                             text=True, encoding='utf-8', capture_output=True)
