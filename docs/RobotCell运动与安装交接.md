@@ -1,0 +1,119 @@
+# RobotCell 运动与安装交接
+
+B 负责把设备的运动副、刚性随动件、安装端口和连接关系落实到 DAE，并给出可复验的随动预期。A 管理几何、实例及文件布局。C 根据主 DAE 和设备库独立生成、回读装配 AML。本文的 RobotCell 扩展是三方联调草案，沿用已有 IO 与 PLC 契约。
+
+## 先试跑公开样例
+
+在仓库根目录使用已安装场景依赖的 Python。构建和重放需要 NumPy、MuJoCo。只检查收到的交接包时用 Python 标准库即可。以下命令使用 PowerShell，每次构建请给一个新目录。
+
+```powershell
+$mod = "src.agent.scene_agent.assembly_handoff"
+$src = "AML_RobotCell_en_public/AML_RobotCell_en"
+$demo = "workspace/ab-demo"
+python -X utf8 -m $mod reference --aml "$src/AmlDocument.aml" --save-index "$demo/index.json" --out "$demo/ST010_AB"
+python -X utf8 "$demo/ST010_AB/inspect_handoff.py"
+python -X utf8 -m $mod replay "$demo/ST010_AB"
+```
+
+`reference` 从公开 AML 的设备层级、InternalLink、隐式安装点和原始设备 DAE 建立参考输入。它不会修改源文件，也不表示有人已经确认了设备。两个版本都在工位坐标下保留各自初态。
+
+| 范围 | 设备 | 引用的 DAE | 可动关节 | 运动检查 |
+|---|---:|---:|---:|---:|
+| 默认 ST010 下 010RB_100 设备组 | 4 | 76 | 15 | 7 |
+| 加 `--whole-station` 选择整个 ST010 | 6 | 86 | 17 | 7 |
+
+默认范围包含导轨、机器人、控制柜、夹爪。另两台外围设备只在整站包出现。原 AML 中 KRC4 控制柜的角色路径以 Clamp 结尾，保留 `role_path` 原文，`role` 依据产品名标作 controller。安装基准通过源端口换算，参考样例的对接偏置从两端初态反算，不能用它单独证明现场安装无误。
+
+## 扩展测试到全线可动关节
+
+在上面的 PowerShell 环境中运行下列命令。测试使用仓库公开样例的安装记录，读取原始设备文件，输出到新目录，保留 reference 状态。原先的 `reference` 命令仍只做 7 项指定检查。
+
+```powershell
+python -X utf8 -m $mod sweep --aml "$src/AmlDocument.aml" --scope Station --out "$demo/RobotCell_AB"
+python -X utf8 -m $mod replay "$demo/RobotCell_AB"
+```
+
+| --scope | 显式实例 | 引用 DAE | 可动关节实例 | 运动与复位检查 |
+|---|---:|---:|---:|---:|
+| ST010 | 6 | 86 | 17 | 33 |
+| ST030 | 29 | 233 | 47 | 89 |
+| Station | 106 | 338 | 69 | 132 |
+
+Station 包含以上两个工位、ST040 静态料架和两个公共设施区。分工位测试不再加到全线次数中。每个关节从原始姿态向两个可用方向分别运动，默认每次 10° 或 10 mm，上料导轨为 100 mm。余量不足时缩短到限位，六个关节处在边界，只测试有余量的方向。三个共用同一 DAE 的门实例逐个驱动，另两扇须保持不动。相同源关节按设备实例分别测试。
+
+ST030 采用以下仿真初态。读取前通过仓库现有的 `prepare_tool_installations` 核对公开样例签名、依赖和转接盘相对位姿。装配连接由接口解析，预期工具来自 `examples/robotcell/public-tool-installations.json`。如需测试其他项目，请走 A 输入和审查路径。
+
+- 030RB_100 的同一换枪盘同时存在基座与腕部引用。选用腕部连接，在来源清单保留竞争引用。依据配套资料图 26 补入初始挂接，随腕部移动的是换枪盘、工作焊钳和工具侧转接盘，备用焊钳仍停放。
+- 030RB_200 的涂胶工具组有两份显式 DAE，在保持原位姿的前提下分别跟随腕部。其中一份作为坐标参考，没有可见网格。两端口坐标原点相距约 1.777 m。此结果仅说明预期相对运动保持，安装基准需另行核对。
+- 030RB_300 的夹爪跟随腕部，固定焊钳保持静止。
+
+`validation/source_manifest.json` 中的 `source.diagnostics` 列出显式实例的空几何和各对端口的原点距离。公开文件库的 406 份 DAE 中有 338 份进入全线活动场景。另 68 份属于未被原 AML 引用的三个独立入口，本次分开测试，未添加到工位布局。
+
+## 由 A 的输入产生可审查记录
+
+A 要提供一个实例索引 JSON 和包含 `dae_lib/` 的资源根目录。上一步的 `index.json` 可用来核对接口。切换到 A 的实际文件后，把 `$src` 换成该资源根目录，将 `--index` 指向相应索引。以下命令可直接使用上一步的样例。
+
+```powershell
+python -X utf8 -m $mod review --index "$demo/index.json" --resources $src --out "$demo/review.json" --page "$demo/review.html"
+```
+
+1. 在浏览器打开 `review.html`。先筛选设备，再选择“已绑定关节”“按初态固定”“新增关节”“安装端口”“固定安装”或“运动检查”。只显示当前输入中存在的类别。
+2. 核对关节的两侧连杆、初始值、方向、行程以及被带动的零件。再核对安装端口的所在连杆。安装点即使初态重合，也可能挂在错误的静止件上。
+3. 有多个方案时查看高亮的差异，选择其一。可修订新增记录或拒绝并给出理由。已写进设备 DAE 的运动副和固定近似若有误，须先修订设备源文件并重新生成审查表。
+4. 逐项处理并答复问题后，下载 `decisions.json`，放到 `$demo` 目录。页面离线运行，关闭前应下载。保留同一批的 `review.json`。选择文件只带决定、答复和原提案摘要，源数值由 Python 从原表读取。
+5. 执行下方命令生成新包并核验。没有决定、原始候选变更、资源被替换、端口缺失、装配成环、运动超限或随动不符时停止。失败时保留输入，不发布半成品。
+
+```powershell
+python -X utf8 -m $mod build --index "$demo/index.json" --resources $src --review "$demo/review.json" --decisions "$demo/decisions.json" --out "$demo/confirmed"
+python -X utf8 "$demo/confirmed/inspect_handoff.py"
+```
+
+默认模式只使用本地文件和已有候选。需要模型辅助时，在 `review` 后加 `--agent --feedback "请比较电缆固定于底座和随滑台运动两种归属"`，使用仓库现有模型配置。该模式将索引、可定位节点及姿态、关节信息、反馈发给配置的模型服务。仅在资料允许发送时启用。模型可提出有依据的候选与问题，不能选定方案或写入设备。没有模型时，A、B 也可以直接把依据和备选项放进索引。单份静态几何通常不足以推断完整运动学。
+
+## A 与 B 的字段约定
+
+设备实例 ID 在工位内唯一。重复安装同一设备时，实例各自保留 ID 和安装位姿。设备内关节用 `(device, id)` 联合定位。禁止用同名文件或显示名称代替实例 ID。矩阵是 4×4 齐次刚体变换，按行排列，对列向量左乘。长度按米，Z 向上。设备文件自身的单位由 COLLADA asset 指定。
+
+| 索引字段 | 约定 |
+|---|---|
+| `station`、`source` | 工位的 id、name，以及资料来源、版本或校验摘要。 |
+| `devices[]` | id、parent_id、name、role、可选 role_path、uri、local。当前 parent_id 为工位 ID，local 相对工位。uri 例为 `dae_lib/device.dae#root`，必须指向可视 node。 |
+| `joints[]` | 仅用于未绑定的静态设备。包含 device、id、kind、parent、child、followers、axis、origin_m、unit、limits、zero、q_init。轴和轴心均在父连杆坐标下，正向按轴向平移或右手旋转。 |
+| `ports[]` | id、name、device、link、local。link 是设备 DAE 中可唯一定位的节点 ID。local 把端口坐标换到该连杆。 |
+| `pairs[]` | id、host、guest、offset。两端为端口 ID，offset 把客端坐标换到主端。当前跨设备连接仅支持固定安装，客端须刚接在基座上。 |
+| `checks[]` | id、device、joint、delta、unit、follows、stationary。后两项为设备 ID 数组。可另加 follows_links 和 stationary_links，逐个指定 device 与 link。至少给一个观测对象。 |
+| `evidence`、`alternatives` | 说明推断依据和不确定处。备选项使用完整记录，分别给出差异的依据。 |
+
+下例是导轨候选。机械零位 0 mm 用于写入练习，原公开文件没有提供这一现场标定值。
+
+```json
+{
+  "device": "AF138E59-0000-17AC-556E-B156000031DA",
+  "id": "KL1500_3.1_KL1500_Prismatic.1",
+  "kind": "prismatic",
+  "parent": "KL1500_3.1_Base",
+  "child": "KL1500_3.1_Schlitten",
+  "followers": ["KL1500_3.1_Kabel"],
+  "axis": [1, 0, 0],
+  "origin_m": [0, 0, 0],
+  "unit": "mm",
+  "limits": [-2555, 445],
+  "q_init": -1725.352,
+  "zero": 0,
+  "evidence": "公开样例的滑台和电缆固定关系，零位为练习假设"
+}
+```
+
+A 可直接调用 `src.agent.scene_agent.dae_motion_writer.write_device_motion(source, target, joints)`。传入同一设备已确认的关节列表，输出到新 DAE 文件，保留依赖的相对路径。写入器支持静态 COLLADA 1.5.0、Z_UP、单根可分支运动树。父子及随动节点需在设备文件活动场景中唯一可定位。外部几何由本文件节点包裹。多个实例共享静态文件时，集成命令分别输出运动副版本。
+
+转动副为 `revolute` 和 `deg`，移动副为 `prismatic` 和 `mm`。文件里的视觉姿态已包含 `q_init`，运动施加量为 `q − q_init`。`zero` 保留标定含义，不用当前读数代替。连续旋转需 `continuous=true`、`turn_convention` 和 `evidence`，多圈读数不折返，有限 limits 只作测试窗口。
+
+## C 的读取入口和验证边界
+
+- `Main.dae` 是主入口，活动视觉场景保留工位归属，设备节点通过 `instance_node` 引用设备库。`extra/technique[@profile='RobotCell']` 下的 `assembly` 使用命名空间 `urn:308sjk:robotcell:assembly:1` 和版本 1。读取 device、port、pair、joint。设备的层级和安装时随动的父子关系分别记录。
+- 初始安装满足 `T工位主连杆 × T主端口 × offset = T工位客连杆 × T客端口`。例如滑台带动机器人基座，机器人腕部带动夹爪。机器人内部的 SafeRobotParts 连接作为来源保留，不计入跨设备固定安装。
+- `validation/initial_pose.json` 给出初态及关节值。`motion_checks.json` 给出动作和期望对象。`verified_motion.json` 记录实测位姿变化、固定端口误差及复位结果。`review.json` 记录来源、待处理项及选择，其中 `resolved` 是本批采用的新增运动副、端口、配对与检查。`source_manifest.json` 给出源记录及除清单本身以外的文件摘要。
+- `inspect_handoff.py` 离线核对文件、引用及记录。`replay` 从包内文件重建 MuJoCo 运动学刚体树并重测。两者都不需要原 AML。完整性摘要用于检测意外变更，不能证明身份。
+- 默认 7 项检查包含滑台 +100 mm 和 J1 至 J6 各 +10°。每次从装配初态起步，核对主动杆、预期随动件、静止件、安装端口及复位。使用位置误差 0.01 mm 和姿态角误差 0.001°。另核对刚体树祖先关系，避免整圈转动回到原姿态时漏掉挂接错误。
+
+`reference` 表示参考资料重建，`confirmed` 表示本批选择已给出且运动检查通过。没有测试的可动关节不自动计为通过。重放只检查运动学，未加载碰撞或质量模型，也未执行 C 的 CAEX 独立回读、IO 生成、PLC 控制和现场验收。
