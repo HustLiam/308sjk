@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='utf-8'?>
+<COLLADA xmlns="http://www.collada.org/2008/03/COLLADASchema" version="1.5.0">
+  <asset>
+    <created>1970-01-01T00:00:00Z</created>
+    <modified>1970-01-01T00:00:00Z</modified>
+    <unit meter="1" name="meter" />
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <library_visual_scenes>
+    <visual_scene id="active">
+      <node id="device_root" name="010RB_100">
+        <node id="link_1" name="KC002_KRC4_Robotersteuerschrank_Base">
+          <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+          <node id="link_1_1" name="KC004_KRC4_Robotersteuerschrank_Base">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <node id="link_1_1_1" name="G047_KRC4_7F7F7F">
+              <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+              <instance_node url="parts/part_0_1_1_201.dae#part_root" />
+            </node>
+            <node id="link_1_1_2" name="G048_KRC4_4C4C4C">
+              <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+              <instance_node url="parts/part_0_1_1_202.dae#part_root" />
+            </node>
+          </node>
+          <node id="link_1_2" name="KC005_Revolute.1_KRC4_Robotersteuerschrank_Door">
+            <matrix>1 0 0 0 0 1 0 1.1368683772160001e-16 0 0 1 0 0 0 0 1</matrix>
+            <node id="link_1_2_1" name="G049_KRC4_FF8000">
+              <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+              <instance_node url="parts/part_0_1_1_204.dae#part_root" />
+            </node>
+          </node>
+        </node>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#active" />
+  </scene>
+</COLLADA>

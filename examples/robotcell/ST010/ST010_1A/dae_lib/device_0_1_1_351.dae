@@ -1,0 +1,49 @@
+<?xml version='1.0' encoding='utf-8'?>
+<COLLADA xmlns="http://www.collada.org/2008/03/COLLADASchema" version="1.5.0">
+  <asset>
+    <created>1970-01-01T00:00:00Z</created>
+    <modified>1970-01-01T00:00:00Z</modified>
+    <unit meter="1" name="meter" />
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <library_visual_scenes>
+    <visual_scene id="active">
+      <node id="device_root" name="T510198_7">
+        <node id="link_1" name="VR001_T510198_7">
+          <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+          <node id="link_1_1" name="G162_T510198_7_00FF00">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_353.dae#part_root" />
+          </node>
+          <node id="link_1_2" name="G163_T510198_7_D2D2FF">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_354.dae#part_root" />
+          </node>
+          <node id="link_1_3" name="G164_T510198_7_800000">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_355.dae#part_root" />
+          </node>
+          <node id="link_1_4" name="G165_T510198_7_8000FF">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_356.dae#part_root" />
+          </node>
+          <node id="link_1_5" name="G166_T510198_7_FF8080">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_357.dae#part_root" />
+          </node>
+          <node id="link_1_6" name="G167_T510198_7_0000FF">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_358.dae#part_root" />
+          </node>
+          <node id="link_1_7" name="G168_T510198_7_008000">
+            <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_359.dae#part_root" />
+          </node>
+        </node>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#active" />
+  </scene>
+</COLLADA>

@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='utf-8'?>
+<COLLADA xmlns="http://www.collada.org/2008/03/COLLADASchema" version="1.5.0">
+  <asset>
+    <created>1970-01-01T00:00:00Z</created>
+    <modified>1970-01-01T00:00:00Z</modified>
+    <unit name="meter" meter="1" />
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <library_geometries>
+    <geometry id="geometry">
+      <mesh>
+        <source id="positions">
+          <float_array id="coordinates" count="24">0.36149999499321 0.6589999794960001 0.72394901514053 0.36149999499321 0.67900002002716 0.72394901514053 0.38150000572204 0.6589999794960001 0.72394901514053 0.38150000572204 0.67900002002716 0.72394901514053 0.45050001144409 0.48600000143051 0.73609697818756 0.45050001144409 0.50199997425079 0.73609697818756 0.4704999923706 0.48600000143051 0.73518800735473 0.4704999923706 0.50199997425079 0.73518800735473</float_array>
+          <technique_common>
+            <accessor source="#coordinates" count="8" stride="3">
+              <param name="X" type="float" />
+              <param name="Y" type="float" />
+              <param name="Z" type="float" />
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="vertices">
+          <input semantic="POSITION" source="#positions" />
+        </vertices>
+        <triangles count="4">
+          <input semantic="VERTEX" source="#vertices" offset="0" />
+          <p>1 0 3 3 0 2 6 7 4 4 7 5</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="scene">
+      <node id="part_root">
+        <instance_geometry url="#geometry" />
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#scene" />
+  </scene>
+</COLLADA>
