@@ -272,7 +272,7 @@ class SceneViewer {
         return buffers.get(g.mesh_asset);
       };
       for(const mesh of this.meshes)this.gl.deleteBuffer(mesh.buffer);
-      this.meshes=scene.geoms.map(g=>({...geometry(g),color:g.color,size:g.size,geomType:g.type,collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null,bodyName:g.body_name||null}));
+      this.meshes=scene.geoms.map(g=>({...geometry(g),color:g.color,size:g.size,geomType:g.type,collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null,bodyName:g.body_name||null,stepPart:g.step_part||null}));
       this.bodyParents=scene.body_parents||{};this.bodyComponents=scene.body_components||{};
       adopted=true;this.previewQuality=scene.preview_quality||null;
       this.center=scene.center;this.span=scene.span;this.previous=this.current={transforms:scene.transforms,body_transforms:scene.body_transforms,time:performance.now()};
@@ -344,7 +344,7 @@ class SceneViewer {
         const asset=assets[g.mesh_asset],key=asset?(asset.url||scope+':'+g.mesh_asset):null;
         const geometry=asset?(this.assemblyBuffers.get(key)||{count:0}):this.mesh(g.type,g.size,g.vertices);
         return {...geometry,assetKey:key,assemblyPrimitive:!asset,color:g.color,size:g.size,geomType:g.type,
-          collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null,bodyName:g.body_name||null};
+          collisionProxy:g.collision_proxy,visualMesh:g.visual_mesh,componentId:g.component_id||null,bodyName:g.body_name||null,stepPart:g.step_part||null};
       });
       this.bodyParents=scene.body_parents||{};this.bodyComponents=scene.body_components||{};
       this.releaseAssemblyBuffers(used);

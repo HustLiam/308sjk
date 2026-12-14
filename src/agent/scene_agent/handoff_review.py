@@ -1,5 +1,6 @@
 """Review joint and fixed-mount proposals before producing any handoff files."""
 from copy import deepcopy
+from itertools import product
 
 from .common import digest
 from .handoff_motion import fixed_assumptions, index, joints_of, load_devices, require
@@ -76,10 +77,60 @@ def prepare_review(source, root, *, agent=False, feedback='', client=None):
     return sheet
 
 
+def motion_variants(candidates):
+    """Return the same bounded selection of option numbers for playback and import."""
+    counts = [len(row['options']) for row in candidates]
+    if not counts or not all(counts):
+        return []
+    # Keep the baseline. Spread changes across the other seven rows before
+    # combining them, so early columns aren't lost to a Cartesian prefix.
+    limit = 8
+    rows = [[1] * len(counts) for _ in range(limit)]
+    changes = 0
+    for column in reversed(range(len(counts))):
+        for number in range(2, min(limit, counts[column]) + 1):
+            rows[1 + changes % (limit - 1)][column] = number
+            changes += 1
+    variants = [tuple(row) for row in rows[:changes + 1]]
+    if len(variants) < limit:
+        for choices in product(*(range(1, n + 1) for n in counts)):
+            if choices not in variants:
+                variants.append(choices)
+            if len(variants) == limit:
+                break
+    return variants
+
+
 def apply_decisions(sheet, response):
     """Overlay only choices and answers. The original numeric JSON stays authoritative."""
-    require(sheet['proposal_digest'] == response['proposal_digest'], '选择文件与候选表版本不符')
+    require(isinstance(response, dict) and sheet['proposal_digest'] == response.get('proposal_digest'),
+            '选择文件与候选表版本不符')
     result = deepcopy(sheet)
+    if 'decisions' not in response or 'mode' in response or 'accepted' in response or 'choices' in response:
+        require(response.get('mode') == 'motion_overview' and 'decisions' not in response,
+                '整体运动确认文件格式错误')
+        require(response.get('accepted') is True, '尚未确认整体运动')
+        require(sheet['proposal_digest'] == _proposal_digest(sheet), '原始候选或问题已变更，请重新审查')
+        choices, answers = response.get('choices'), response.get('answers')
+        require(isinstance(choices, list) and len(choices) == len(result['candidates']) and
+                isinstance(answers, list) and len(answers) == len(result['questions']), '选择文件不完整')
+        feedback = response.get('feedback', '')
+        require(isinstance(feedback, str), '运动备注必须为文本')
+        # Only the displayed motion is confirmed. Inherited records are not separate approvals.
+        result.update(confirmation_scope='motion_overview', review_feedback=feedback)
+        for candidate, choice in zip(result['candidates'], choices):
+            count = len(candidate['options'])
+            require(type(choice) is int and 1 <= choice <= count, '无效的选项号')
+            if candidate['kind'] in ('existing', 'locked'):
+                require(choice == 1, '已绑定关节如需修改，请先修订设备 DAE')
+            candidate.pop('replacement', None)
+            candidate.update(choice=choice, note='', choice_source='rule' if count == 1 else 'motion_variant')
+        require(tuple(choices) in motion_variants(result['candidates']), '该组合不在本页运动预览范围内')
+        for question, answer in zip(result['questions'], answers):
+            require(isinstance(answer, str) and answer.strip(), '仍有未答复的审查问题')
+            question['answer'] = answer
+        return result
+
     require(len(result['candidates']) == len(response['decisions']) and
             len(result['questions']) == len(response['answers']), '选择文件不完整')
     for candidate, decision in zip(result['candidates'], response['decisions']):

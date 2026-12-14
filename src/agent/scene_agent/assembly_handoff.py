@@ -139,6 +139,8 @@ def _finish(folder, design, resources, scenes, review):
     write_json(validation / 'review.json', review)
     shutil.copyfile(Path(__file__).with_name('inspect_handoff.py'), folder / 'inspect_handoff.py')
     label = ('公开资料参考包，未经现场确认。' if review['status'] == 'reference' else
+             '已确认整体运动。端口与安装记录由程序校验，未逐项人工签认。'
+             if review.get('confirmation_scope') == 'motion_overview' else
              '已按本地审查选择生成。确认范围仅限本次装配和运动预期。')
     diagnostics = design['source'].get('diagnostics')
     scope_note = ''
@@ -230,7 +232,7 @@ def main():
     review = commands.add_parser('review', help='生成待人工选择的候选表')
     review.add_argument('--agent', action='store_true', help='调用配置的模型补充候选')
     review.add_argument('--feedback', default='')
-    review.add_argument('--page', type=Path, help='同时生成可离线填写的 HTML 确认表')
+    review.add_argument('--page', type=Path, help='同时生成可离线播放并整体确认的三维运动预览')
     build = commands.add_parser('build', help='根据已选择的记录生成并实测')
     build.add_argument('--review', type=Path, required=True)
     build.add_argument('--decisions', type=Path, help='导入离线确认表的选择文件')
@@ -259,7 +261,7 @@ def main():
             _save_new(args.out, sheet)
             if args.page:
                 from .handoff_review_page import write_review_page
-                write_review_page(sheet, source, args.page)
+                write_review_page(sheet, source, args.page, root=args.resources)
             report = dict(status='pending', candidates=len(sheet['candidates']), path=str(args.out))
         elif args.action == 'build':
             sheet = read_json(args.review)

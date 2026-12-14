@@ -1042,6 +1042,10 @@ class SceneWorkbench:
             if result.get('robotcell_setup') and review.get('status')!='assembled':
                 result['robotcell_setup']['can_verify']=False
             result['files']=list(dict.fromkeys(result['files']+[name for name in STATION_FILES if (folder/name).is_file()]))
+        if record.get('step_task'):
+            from .step_workbench import step_state
+
+            step_state(record,folder,result)
         assembly=self.assembly_previews.get(ident)
         if (record.get('busy') and record.get('phase') in ('importing','resolving','preparing_robotcell','reviewing_station','assembling_station')
                 and assembly and assembly.read()):
@@ -1159,6 +1163,10 @@ class SceneWorkbench:
                 record=embedded_record(record,root)
                 allowed=relative in package_files(record)
                 allowed=allowed or (record.get('station_task') and relative in STATION_FILES)
+                if record.get('step_task'):
+                    from .step_workbench import step_file
+
+                    allowed=allowed or step_file(record,relative)
                 if allowed and relative=='standard.aml':relative=robotcell_source(record,root).name
         if not allowed:raise SceneWebError('此产物不可下载',403)
         path=confined(root,relative)
@@ -1304,9 +1312,13 @@ class SceneWorkbench:
                 owners={c['body']:cid for cid,c in meta['components'].items()}
                 owners.update({p['body']:p['product_id'] for p in meta['products']})
             geoms=[];positions=[];preview_assets=None;preview_quality=None
+            step_meshes={}
             if record.get('resource_package'):
                 from .package_preview import assets
                 preview_assets,preview_quality=assets(m)
+                if record.get('step_task'):
+                    step_meshes={row['name']:row['source'].rsplit('#mesh_',1)[1]
+                                 for row in read_json(folder/'mesh_manifest.json') if '#mesh_' in row['source']}
             body_names=[mujoco.mj_id2name(m,mujoco.mjtObj.mjOBJ_BODY,i) for i in range(m.nbody)]
             visual_mesh_bodies={int(m.geom_bodyid[i]) for i in range(m.ngeom)
                 if int(m.geom_type[i])==int(mujoco.mjtGeom.mjGEOM_MESH) and not m.geom_contype[i] and not m.geom_conaffinity[i]}
@@ -1323,6 +1335,9 @@ class SceneWorkbench:
                 g['visual_mesh']=int(m.geom_bodyid[i]) in visual_mesh_bodies and g['type']==int(mujoco.mjtGeom.mjGEOM_MESH)
                 if g['type']==int(mujoco.mjtGeom.mjGEOM_MESH):
                     mesh=int(m.geom_dataid[i]);start=int(m.mesh_vertadr[mesh]);count=int(m.mesh_vertnum[mesh])
+                    if step_meshes:
+                        part=step_meshes.get(mujoco.mj_id2name(m,mujoco.mjtObj.mjOBJ_MESH,mesh))
+                        if part:g['step_part']=part
                     verts=m.mesh_vert[start:start+count];fstart=int(m.mesh_faceadr[mesh]);fcount=int(m.mesh_facenum[mesh])
                     if preview_assets is not None:g['mesh_asset']=str(mesh)
                     else:
@@ -1357,6 +1372,16 @@ class SceneWorkbench:
                 components=source['components']
                 native_robotcell=native_robotcell or bool(source.get('robotcell_position_io'))
                 records=read_json(folder/'assembly_checks.json').get('joint_records', [])
+                if record.get('step_task'):
+                    for joint in records:
+                        child=mujoco.mj_name2id(m,mujoco.mjtObj.mjOBJ_BODY,joint['body'])
+                        if child < 0 or not m.body_jntnum[child]:continue
+                        parent=int(m.body_parentid[child]);index=int(m.body_jntadr[child])
+                        anchor=d.xmat[parent].reshape(3,3).T @ (d.xanchor[index]-d.xpos[parent])
+                        result['mechanism']['joints'].append({
+                            'id':joint['source_id'],'name':joint['name'],'type':joint['type'],
+                            'parent_body':parent,'child_body':child,'axis':m.jnt_axis[index].tolist(),
+                            'parent_anchor_m':anchor.tolist(),'child_anchor_m':m.jnt_pos[index].tolist()})
             else:
                 components=(ir or {}).get('components', [])
                 records=[]

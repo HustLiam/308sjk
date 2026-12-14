@@ -1,0 +1,403 @@
+"""Workbench B: retain CAD once, version the proposed motion, confirm a specific replay."""
+from copy import deepcopy
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import uuid
+import zipfile
+
+from .assembly_handoff import build_handoff
+from .common import confined, read_json, write_json
+from .handoff_motion import load_devices, require
+from .handoff_preview import _project, build_motion_preview, reviewable
+from .handoff_review import apply_decisions, motion_variants, prepare_review
+from .handoff_review_page import workbench_page, write_review_page
+from .web import IDENT, SceneWebError
+
+
+def _folder(workbench, ident):
+    if not isinstance(ident, str) or not IDENT.fullmatch(ident):
+        raise SceneWebError('运动学 DAE 任务不存在。', 404)
+    return confined(workbench.root, 'dae-authoring/' + ident)
+
+
+def _record(workbench, ident):
+    folder = _folder(workbench, ident)
+    if not (folder / 'state.json').is_file():
+        raise SceneWebError('运动学 DAE 任务不存在。', 404)
+    record = read_json(folder / 'state.json')
+    if record['phase'] == 'busy' and ident not in getattr(workbench, 'dae_jobs', set()):
+        record.update(phase='failed', message='上次生成被中断，已保留完成的版本。')
+        write_json(folder / 'state.json', record)
+    return folder, record
+
+
+def _public(record):
+    result = deepcopy(record)
+    result.pop('root', None)
+    result.pop('source_hashes', None)
+    for version in result['versions']:
+        version.pop('assets', None)
+        version.pop('variants', None)
+    return result
+
+
+def state(workbench, ident):
+    with workbench.lock:
+        return _public(_record(workbench, ident)[1])
+
+
+def _version(record, revision):
+    if type(revision) is not int or not 1 <= revision <= len(record['versions']):
+        raise SceneWebError('运动版本不存在。', 404)
+    return record['versions'][revision-1]
+
+
+def artifact(workbench, query, *, page):
+    ident = query.get('id', [''])[0]
+    revision = int(query.get('revision', ['0'])[0])
+    with workbench.lock:
+        folder, record = _record(workbench, ident)
+        version = _version(record, revision)
+        if page:
+            if not version['preview']:
+                raise SceneWebError('预览尚未生成。', 404)
+            mode = ('history' if revision != record['revision'] else
+                    'confirmed' if version['confirmed'] else 'active')
+        else:
+            token = query.get('file', [''])[0]
+            asset = version['assets'].get(token)
+            if not asset:
+                raise SceneWebError('这个版本没有该产物。', 404)
+    if page:
+        directory = confined(folder, str(revision))
+        sheet = read_json(directory/'review.json')
+        try:
+            return workbench_page(directory/'review.html', sheet['proposal_digest'], mode), None
+        except ValueError as error:
+            raise SceneWebError(str(error), 409) from error
+    path = confined(folder, asset['path'])
+    blob = path.read_bytes()
+    if sha256(blob).hexdigest() != asset['sha256']:
+        raise SceneWebError('产物已被修改，请重新生成。', 409)
+    return blob, asset['filename']
+
+
+def _expose(record, version, folder, path, label, name):
+    token = uuid.uuid4().hex
+    version['assets'][token] = dict(path=path.relative_to(folder).as_posix(), filename=name,
+                                    sha256=sha256(path.read_bytes()).hexdigest())
+    url = (f"/api/device-scene/dae-file?id={record['id']}&revision={version['revision']}"
+           f"&file={token}")
+    version['downloads'].append(dict(label=label, url=url))
+
+
+def _checked_root(folder, record):
+    root = confined(folder, record['root'])
+    for relative, signature in record['source_hashes'].items():
+        if sha256(confined(root, relative).read_bytes()).hexdigest() != signature:
+            raise SceneWebError('原始 DAE 快照发生变化，请重新导入。', 409)
+    return root
+
+
+def _explain(source, preview):
+    details = source['source']
+    if details.get('motion_proposal'):
+        preview['proposal'] = details['motion_proposal']
+    if details.get('kind') == 'step_motion':
+        from .step_topology import _same_axis
+        groups = details['groups']
+        # Older projects may include a simulation tool. Its meshes are not
+        # original STEP parts. New geometry must come from the A handoff.
+        gripper = bool(details.get('simulated_gripper'))
+        names = {part['id']: part['name'] for part in details['parts']}
+        preview['cad'] = dict(count=len(details['parts']), lines=len(groups), supplied=details['supplied'],
+                              reference=details['reference'], needsTip=bool(details.get('tip')
+                              and not details.get('simulated_tip') and not gripper),
+                              simulated=bool(details.get('simulated_tip')), gripper=gripper)
+        for variant in preview['variants']:
+            for part in variant.get('parts', []):
+                if part['id'] not in names:
+                    part.update(editable=False, simulated=True)
+            for axis in variant['axes']:
+                if gripper and axis['joint'].upper() == 'J6':
+                    axis['tool'] = 'parallel_gripper'
+                    axis['toolAxis'] = details['simulated_gripper']['axis']
+                line = dict(axis=axis['axis'], origin_mm=[1000*n for n in axis['anchor']])
+                matched = next((g for g in groups if _same_axis(line, g[0])), None)
+                if matched:
+                    pair = matched[0]
+                    axis['basis'] = f"{names[pair['parent']]}与{names[pair['child']]}存在同轴圆柱面。"
+                else:
+                    axis['basis'] = '此轴线来自当前方案，未匹配到同轴圆柱面。'
+    elif details.get('kind') == 'static_demo':
+        preview['demo'] = True
+
+
+def _edit(source, root, edit, workbench, data):
+    from .handoff_feedback import _observe, propose_missing
+    from .handoff_step import add_tip, complete_motion, omit_tip, propose_axis
+
+    require(isinstance(edit, dict), '无效的修订请求。')
+    kind = edit.get('kind')
+    if kind == 'tip':
+        return add_tip(source)
+    if kind == 'omit_tip':
+        return omit_tip(source)
+    if kind == 'gripper':
+        raise SceneWebError('请由 A 侧提供带夹爪的装配模型，导入后在 B 侧设置夹爪跟随 J6。')
+    if kind == 'suggest':
+        if source['source'].get('kind') == 'step_motion':
+            if 'index' in edit:
+                return propose_axis(source, edit['index'])
+            if source['source']['groups'] or source.get('joints'):
+                return complete_motion(source)
+        return propose_missing(source, root, allow_trial=True, client=workbench._review_client()
+                               if data.get('use_agent') is True else None)
+    require(kind == 'assign', '请选择零件归属或补全方式。')
+    design = deepcopy(source)
+    key, part, target = edit.get('device'), edit.get('part'), edit.get('owner')
+    require(isinstance(part, str) and isinstance(target, str), '请选择零件和随动关系。')
+    if source['source'].get('kind') == 'step_motion':
+        require(any(p['id'] == part for p in source['source']['parts']), '只能调整原始 STEP 中已有零件的归属。')
+    rows = [r for r in design['joints'] if r['device'] == key]
+    require(rows and (not target or any(r['id'] == target for r in rows)), '请选择本设备的运动轴。')
+    require(not any(part in (r['child'], r['parent']) for r in rows), '主动连杆与基座不能作为普通随动件改挂。')
+    resources, scenes = load_devices(root, design['devices'])
+    scene = scenes[key]
+    matches = [node for n, node in scene.items() if n != '0' and node['source_id'] == part
+               and node['source_file'] == scene['0']['source_file']]
+    require(len(matches) == 1, '零件不存在或无法唯一定位。')
+    owner = next((r['id'] for r in rows if part in r.get('followers', [])), '')
+    require(owner != target, '该零件已经属于选定位置。')
+    for row in rows:
+        if part in row.get('followers', []):
+            row['followers'].remove(part)
+        if row['id'] == target:
+            row.setdefault('followers', []).append(part)
+    name = matches[0].get('name') or part
+    label = ('随 '+target+' 运动') if target else '保持固定'
+    summary = f'仿真归属提案，{name}（{part}）{label}。'
+    _observe(design, key, {part}, summary)
+    resources.verify()
+    return design, summary
+
+
+def _write_version(folder, record, source, root, feedback, summary, *, focus=None, notice=''):
+    revision = record['revision'] + 1
+    target = folder / str(revision)
+    sheet = prepare_review(source, root, feedback=feedback)
+    with TemporaryDirectory(dir=folder, prefix='.preview-') as tmp:
+        stage = Path(tmp) / 'review'
+        stage.mkdir()
+        write_json(stage / 'index.json', source)
+        write_json(stage / 'review.json', sheet)
+        preview = build_motion_preview(sheet, source, root, drafts=stage/'drafts')
+        variants = preview['variants']
+        allowed = [i for i, v in enumerate(variants, 1) if reviewable(v)]
+        static = 'parts' in preview
+        if not static and not any(v['axes'] for v in variants):
+            raise SceneWebError(next((v['error'] for v in variants if v['error']), '没有可用的运动检查。'))
+        _explain(source, preview)
+        write_review_page(sheet, source, stage / 'review.html', preview=preview, focus=focus)
+        version = dict(revision=revision, summary=summary, preview=True, confirmed=False,
+                       downloads=[], assets={}, nodes=record['nodes'], static=static,
+                       variants=[dict(choices=v['choices'], ready=reviewable(v)) for v in variants])
+        stage.rename(target)
+    if static:
+        message = '缺少运动关系。可用现有资料生成试转提案，或补充关节资料。'
+    elif not allowed:
+        message = '当前方案未通过运动检查，请根据预览继续修正。'
+    else:
+        message = '已重新读取运动学 DAE 并验证随动，请预览后确认。'
+        for i, path in enumerate(sorted((target/'drafts'/str(allowed[0])).rglob('*.dae')), 1):
+            _expose(record, version, folder, path, '运动学 DAE 草案 · '+path.name,
+                    f'draft-v{revision}-{i}.dae')
+    if len(source['devices']) == 1:
+        from urllib.parse import unquote
+        orig = confined(root, unquote(read_json(folder/'input-index.json')['devices'][0]['uri'].split('#')[0]))
+        _expose(record, version, folder, orig, '导入模型 DAE', 'input.dae')
+    record['versions'].append(version)
+    record.update(revision=revision, phase='needs_input' if notice or not allowed else 'pending',
+                  message=notice or message)
+
+
+def _feedback(source, root, text, workbench, data):
+    from .handoff_feedback import revise_source
+
+    explicit = data.get('force_agent') is True
+    require(not explicit or data.get('use_agent') is True, '请先选择提交给 Agent。')
+    return revise_source(source, root, text, device=data.get('device') or None,
+                         joint=data.get('joint') or None,
+                         force_agent=explicit,
+                         client=workbench._review_client() if data.get('use_agent') is True else None)
+
+
+def _start(workbench, folder, record, data):
+    from .handoff_input import stage_input
+
+    example, path = data.get('example') or '', data.get('path') or ''
+    if example == 'arm' or (not example and Path(path).suffix.lower() in ('.step', '.stp')):
+        from .handoff_step import stage_step
+        if example == 'arm':
+            path = Path(__file__).resolve().parents[3] / '机械臂1.STEP'
+        source, root = stage_step(folder, path, data.get('joint_path'))
+    else:
+        source, root = stage_input(folder, path=path, example=example, joint_path=data.get('joint_path') or '')
+    root = Path(root).resolve()
+    record['root'] = root.relative_to(folder.resolve()).as_posix()
+    resources, scenes = load_devices(root, source['devices'])
+    record['source_hashes'] = {name: info['sha256'] for name, info in resources.records.items()}
+    if source['source'].get('kind') == 'step_motion' and source['source'].get('tip'):
+        record['source_hashes']['dae_lib/step-tip.dae'] = sha256((root/'dae_lib/step-tip.dae').read_bytes()).hexdigest()
+    record['nodes'] = list(dict.fromkeys(n.get('name') or n['source_id'] for group in scenes.values()
+                                       for n in group.values() if n['source_id']))[:80]
+    write_json(folder/'input-index.json', source)
+    text = (data.get('request') or '').strip()
+    summary = '原始装配和运动资料'
+    if not source.get('checks'):
+        summary = '静态 DAE · 尚未指定运动'
+    elif source.get('joints'):
+        summary = '根据静态模型和运动资料补写关节'
+    notice = ''
+    # A known, independently matched wrist can be demonstrated even when the
+    # STEP has no output body. Keep the original five-axis input and never
+    # turn a proposed marker into a confirmed tool or a new CAD component.
+    if source['source'].get('kind') == 'step_motion' and source['source'].get('tip') and not text:
+        from .handoff_step import complete_motion
+        source, summary = complete_motion(source)
+    if text:
+        try:
+            source, summary = _feedback(_select(source), root, text, workbench, data)
+        except ValueError as error:
+            notice = str(error)
+            summary = '保留原始输入，需求尚未应用'
+    _write_version(folder, record, source, root, text, summary, notice=notice)
+
+
+def _select(source):
+    design = deepcopy(source)
+    for key in ('joints', 'ports', 'pairs', 'checks'):
+        for row in design.get(key, []):
+            row.pop('alternatives', None)
+    return design
+
+
+def _revise(workbench, folder, record, data):
+    version = _version(record, data['revision'])
+    path = folder / str(version['revision'])
+    root = _checked_root(folder, record)
+    source, sheet = read_json(path/'index.json'), read_json(path/'review.json')
+    require(prepare_review(source, root, feedback=sheet['feedback'])['proposal_digest'] ==
+            sheet['proposal_digest'], '原始资料已变化，请重新导入。')
+    if data.get('proposal_digest') is not None:
+        require(data['proposal_digest'] == sheet['proposal_digest'], '反馈来自其他版本，请重新打开预览。')
+    if version['variants']:
+        variants = version['variants']
+        default = next((v for v in variants if v['ready']), variants[0])
+        choices = data.get('choices') or version.get('confirmed_choices') or default['choices']
+        require(isinstance(choices, list) and all(type(i) is int for i in choices)
+                and tuple(choices) in motion_variants(sheet['candidates']), '反馈中的方案不存在。')
+        source = _project(source, sheet['candidates'], choices)
+    text = data['feedback'].strip()
+    edit = data.get('edit')
+    if edit:
+        proposed, summary = _edit(source, root, edit, workbench, data)
+    else:
+        proposed, summary = _feedback(source, root, text, workbench, data)
+    focus = dict(device=data.get('device'), joint=data.get('joint'))
+    # Prefer the changed axis even when the reviewer typed its name while another was playing.
+    for group, key in (('checks', 'joint'), ('joints', 'id')):
+        changed = [row for row in proposed.get(group, []) if row not in source.get(group, [])]
+        if len(changed) == 1:
+            focus = dict(device=changed[0]['device'], joint=changed[0][key])
+            break
+    if edit and edit.get('kind') == 'assign':
+        focus = dict(device=edit['device'], joint=edit.get('focus') or edit.get('owner') or data.get('joint'))
+    _write_version(folder, record, proposed, root, text, summary, focus=focus)
+
+
+def _confirm(folder, record, data):
+    version = _version(record, data['revision'])
+    path = folder / str(version['revision'])
+    decisions = data.get('decisions')
+    require(isinstance(decisions, dict) and decisions.get('mode') == 'motion_overview'
+            and any(v['ready'] and decisions.get('choices') == v['choices'] for v in version['variants']),
+            '请先预览并选择通过检查的运动方案。')
+    root = _checked_root(folder, record)
+    sheet = apply_decisions(read_json(path/'review.json'), decisions)
+    source = read_json(path/'index.json')
+    with TemporaryDirectory(dir=path, prefix='.accept-') as tmp:
+        stage = Path(tmp)
+        package = stage/'package'
+        result = build_handoff(source, root, package, sheet)
+        with zipfile.ZipFile(stage/'handoff.zip', 'x', compression=zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(package.rglob('*')):
+                if f.is_file():
+                    z.write(f, f.relative_to(package).as_posix())
+        destination = path / ('accepted-'+uuid.uuid4().hex)
+        destination.mkdir()
+        package.rename(destination/'package')
+        (stage/'handoff.zip').rename(destination/'handoff.zip')
+    version.update(confirmed=True, confirmed_choices=decisions['choices'], downloads=[], assets={})
+    _expose(record, version, folder, destination/'handoff.zip', '下载完整 DAE 包', 'handoff.zip')
+    for i, dae in enumerate(sorted((destination/'package'/'dae_lib').rglob('*.motion_*.dae')), 1):
+        _expose(record, version, folder, dae, '运动学 DAE · '+dae.name, f'motion-v{version["revision"]}-{i}.dae')
+    write_json(path / 'decisions.json', decisions)
+    record.update(phase='confirmed', message=f"已确认整体运动，{result['checks']} 项运动复验通过。")
+
+
+def submit(workbench, action, data):
+    """Use the workbench executor. A stale tab can never publish a newer draft."""
+    if action not in ('dae-start', 'dae-revise', 'dae-confirm'):
+        raise SceneWebError('未知运动学操作。', 404)
+    for key in ('path', 'joint_path', 'feedback', 'request', 'device', 'joint', 'example'):
+        value = data.get(key, '')
+        if value is not None and (not isinstance(value, str) or len(value) > 12000):
+            raise SceneWebError('输入应为 12000 字以内的文本。')
+    if action == 'dae-revise' and not (data.get('feedback') or '').strip():
+        raise SceneWebError('请描述要调整的运动。')
+    with workbench.lock:
+        if not hasattr(workbench, 'dae_jobs'):
+            workbench.dae_jobs = set()
+        if action == 'dae-start':
+            ident = uuid.uuid4().hex
+            folder = _folder(workbench, ident)
+            folder.mkdir(parents=True)
+            record = dict(id=ident, revision=0, versions=[], nodes=[],
+                          inputs={k:data.get(k) or '' for k in ('path','example','request','joint_path')})
+        else:
+            ident = data.get('id')
+            folder, record = _record(workbench, ident)
+            if (record['phase'] == 'busy' or type(data.get('revision')) is not int or
+                    data['revision'] != record['revision'] or not record['versions']):
+                raise SceneWebError('当前任务正在处理或版本已变化，请刷新后再试。', 409)
+            if action == 'dae-confirm' and record['versions'][-1]['confirmed']:
+                raise SceneWebError('这个版本已确认。', 409)
+        message = {'dae-start':'读取几何、关节和装配资料…', 'dae-revise':'根据反馈重写运动学 DAE 并复验…',
+                   'dae-confirm':'重建并检查 DAE 交接包…'}[action]
+        if action == 'dae-revise' and data.get('force_agent') is True:
+            message = '正在处理运动反馈，生成后会自动播放新版，等待你确认。'
+        record.update(phase='busy', message=message)
+        workbench.dae_jobs.add(ident)
+        write_json(folder/'state.json', record)
+        initial = _public(record)
+
+        def process():
+            try:
+                if action == 'dae-start':
+                    _start(workbench, folder, record, data)
+                elif action == 'dae-revise':
+                    _revise(workbench, folder, record, data)
+                else:
+                    _confirm(folder, record, data)
+            except Exception as error:
+                record.update(phase='needs_input' if record['versions'] else 'failed',
+                              message=str(error)[:800] or '生成失败，请核对输入。')
+            finally:
+                with workbench.lock:
+                    workbench.dae_jobs.discard(ident)
+                    write_json(folder/'state.json', record)
+
+        workbench.executor.submit(process)
+        return initial

@@ -34,6 +34,77 @@ def test_visibility_includes_only_requested_hierarchy_and_optional_attachments()
     assert result['station'] == ['arm', 'cabinet', 'link', 'station', 'tool']
 
 
+def test_step_joint_review_lists_fixed_and_downstream_geometry_separately():
+    result = node_json(r'''
+      require('./src/agent/web_ui/step_authoring.js');
+      const parts = new Map(['base','l1','cover','l2','l3','tool','indexer','stand'].map(id=>[id,id]));
+      const joints = [
+        {parent:'base',child:'l1',followers:['cover']},
+        {parent:'l1',child:'l2',followers:[]},
+        {parent:'l2',child:'l3',followers:['tool']},
+        {parent:'base',child:'indexer',followers:[]},
+      ];
+      console.log(JSON.stringify(StepAuthoringPanel.motionGroups(joints, parts)));
+    ''')
+    assert result['axes'][0] == {'parent': ['base'], 'child': ['l1'], 'direct': ['cover'],
+                                 'downstream': ['l2', 'l3', 'tool']}
+    assert result['axes'][1] == {'parent': ['l1'], 'child': ['l2'], 'direct': [], 'downstream': ['l3', 'tool']}
+    assert result['axes'][2] == {'parent': ['l2'], 'child': ['l3'], 'direct': ['tool'], 'downstream': []}
+    assert result['axes'][3]['downstream'] == []
+    assert result['base'] == ['base']
+    assert result['staticParts'] == ['stand']
+
+
+def test_step_dae_locate_action_uses_live_followers_without_changing_motion():
+    result = node_json(r'''
+      class Element {
+        constructor(tag) {this.tag=tag;this.children=[];this.value='';this.classList={toggle(){}};}
+        append(...items) {this.children.push(...items);}
+        replaceChildren(...items) {this.children=items;}
+        setAttribute() {}
+        get options() {return this.children;}
+        get selectedOptions() {return this.children.filter(item=>item.selected);}
+        get valueAsNumber() {return this.value===''?NaN:Number(this.value);}
+      }
+      global.document={createElement:tag=>new Element(tag)};
+      global.Option=class{constructor(text,value){this.textContent=text;this.value=value;}};
+      require('./src/agent/web_ui/step_authoring.js');
+      const host=new Element('section'),focus=[],requests=[];
+      const panel=new StepAuthoringPanel(host,(...args)=>requests.push(args),(...args)=>focus.push(args));
+      const partIds=['base','l1','cover','l2','tool','stand'];
+      const parameters={origin_mm:[0,0,0],axis:[0,0,1],lower_deg:-15,upper_deg:15,initial_deg:0,reference_deg:0};
+      const joints=[{...parameters,name:'J1',parent:'base',child:'l1',followers:['cover']},
+                    {...parameters,name:'J2',parent:'l1',child:'l2',followers:['tool']}];
+      panel.render({id:'fixture',step_setup:{stage:'dae',draft:'one',joints,
+        facts:{parts:partIds.map(id=>({id,name:id})),axis_candidates:[],source_up:'Z_UP'},
+        followers_evidence:{status:'completed',source:{label:'CAD 装配'},added_by_joint:{J2:['tool']},
+          corrected_children:{J2:{before:'cover',after:'l2'}}}}});
+      const all=node=>[node,...(node.children||[]).flatMap(all)];
+      const locate=all(host).filter(el=>el.tag==='button'&&el.textContent==='定位相关零件');
+      locate[0].onclick();
+      locate[1].onclick();
+      const staticButton=all(host).find(el=>el.textContent==='定位静态零件');
+      staticButton.onclick();
+      const followers=all(host).filter(el=>el.tag==='select'&&el.multiple);
+      followers[1].options.find(el=>el.value==='tool').selected=false;
+      followers[1].onchange();
+      locate[0].onclick();
+      staticButton.onclick();
+      const text=all(host).map(el=>el.textContent||'').join('\n');
+      console.log(JSON.stringify({focus,requests,text}));
+    ''')
+    assert result['focus'] == [
+        [['base', 'l1', 'cover', 'l2', 'tool'], {'reveal': True, 'jointPart': 'l1'}],
+        [['l1', 'l2', 'tool'], {'reveal': True, 'jointPart': 'l2'}],
+        [['base', 'stand'], {'reveal': True}],
+        [['base', 'l1', 'cover', 'l2'], {'reveal': True, 'jointPart': 'l1'}],
+        [['base', 'tool', 'stand'], {'reveal': True}],
+    ]
+    assert not result['requests']
+    assert '请更新 DAE 预览后检查实际运动' in result['text']
+    assert '子连杆已按安装资料' in result['text']
+
+
 def test_fit_uses_visible_geometry_and_does_not_change_model_poses():
     result = node_json("""
       const fs=require('fs'),vm=require('vm');

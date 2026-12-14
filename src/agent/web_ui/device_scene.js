@@ -12,6 +12,8 @@
   let stationSubmitted=null;
   let visibilityMode='only',visibleComponents=null,visibilityModel='';
   let findingFocus=null;
+  let stepFocusParts=new Set(),stepPanel=null,designIntake=null,daePanel=null;
+  let intakeStep=null;
   const jointPanel=new JointPreviewPanel($('ds-joint-preview'),api,()=>{playing=false;replay=null;$('ds-play').textContent='播放测试回放';});
   jointPanel.onChange=()=>controls();
   let sourceVersion=0,publishedSourceKey='';
@@ -36,7 +38,7 @@
     window.dispatchEvent(new CustomEvent('device-scene-selected',{detail:source}));
   }
   const phaseNames={draft:'待生成',generating:'生成中',editing:'调整中',build:'构建中',check:'检查中',freeze:'冻结中',testing:'测试中',revalidate:'组件复查中',stopping:'停止中',ready:'已生成',failed:'失败',cancelled:'已停止',interrupted:'已中断'};
-  Object.assign(phaseNames,{importing:'导入资源中',preparing_robotcell:'审查与装配中',verifying_robotcell:'组件 IO 检验中',moving_robotcell:'OPC UA 运动验证中',reviewing_station:'工位审查中',assembling_station:'工位装配审查中'});
+  Object.assign(phaseNames,{importing:'导入资源中',preparing_robotcell:'审查与装配中',verifying_robotcell:'组件 IO 检验中',moving_robotcell:'OPC UA 运动验证中',reviewing_station:'工位审查中',assembling_station:'工位装配审查中',reviewing_step:'STEP 与关节审查中'});
   const stationStatuses={awaiting_layout_approval:'布局待确认',needs_clarification:'工位输入待澄清',blocked:'工位审查未通过',assembled:'工位已装配'};
   function stationReviewStatus(review){
     if(review.stage==='post_build_review'){
@@ -100,10 +102,24 @@
     $('ds-aml-io-status').textContent=setup.signals.length+' 个信号 · '+(mapped.length?mapped.length+' 个位置通道绑定到 '+joints.size+' 个实际关节':'关节绑定待完成');
     amlIOTable(host,setup);
   }
-  async function api(path,data){
+  async function api(path,data,contentType='application/json'){
     if(!config)config=await (await fetch('/api/config')).json();
-    const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Agent-Token':config.token},body:JSON.stringify(data)});
-    const result=await response.json();if(!response.ok)throw Error(result.error||'设备场景请求失败');return result;
+    const options=data===undefined?{}:{method:'POST',headers:{'Content-Type':contentType,'X-Agent-Token':config.token},
+      body:contentType==='application/json'?JSON.stringify(data):data};
+    let response=await fetch(path,options),result=await response.json();
+    // A restart invalidates the page token. Retry only an explicitly rejected
+    // DAE draft, preserving its revision guard. Never replay an approval.
+    if(response.status===403 && result.error==='页面连接已过期，请刷新' &&
+        data!==undefined && /^\/api\/device-scene\/dae-(start|revise)$/.test(path)){
+      const fresh=await fetch('/api/config',{cache:'no-store'});
+      if(fresh.ok){
+        config=await fresh.json();
+        options.headers['X-Agent-Token']=config.token;
+        response=await fetch(path,options);
+        result=await response.json();
+      }
+    }
+    if(!response.ok)throw Error(result.error||'设备场景请求失败');return result;
   }
   function blocked(){return working||agentSubmitting||!!current?.busy||!!current?.occupied||!!viewer?.assemblyPromise||!!(jointPanel.plcActive&&jointPanel.frame?.agent);}
   function visibilitySelection(ids=chosen,linked=true){
@@ -133,7 +149,7 @@
     }
   }
   function fitSelection(){if(viewer?.meshes.length)viewer.fitVisible({top:110,bottom:jointPanel.host.hidden?45:jointPanel.host.offsetHeight+50,
-    meshIndices:findingFocus?.indices?.size?findingFocus.indices:null});}
+    meshIndices:findingFocus?.indices?.size?findingFocus.indices:stepFocusParts.size&&viewer.selectedMeshIndices?.size?viewer.selectedMeshIndices:null});}
   function changeVisibility(mode){
     if(!current?.scene_ready)return;
     if(mode==='hide'){findingFocus=null;visibleComponents=new Set(visibleComponents??current.device_ir.components.map(c=>c.id));for(const id of visibilitySelection())visibleComponents.delete(id);visibilityMode='custom';syncSelection();}
@@ -157,7 +173,9 @@
     for(const c of components){const seen=new Set();let parent=tree?.parents.get(c.id);
       while(parent&&!seen.has(parent)){if(highlighted.has(parent)){highlighted.add(c.id);break;}seen.add(parent);parent=tree.parents.get(parent);}}
     updateFindingHighlight();
-    if(viewer)viewer.setSelection(highlighted,findingFocus?(findingFocus.indices||new Set()):null);
+    const stepMeshes=viewer&&stepFocusParts.size?
+      new Set(viewer.meshes.flatMap((mesh,index)=>stepFocusParts.has(mesh.stepPart)&&!mesh.collisionProxy?[index]:[])):null;
+    if(viewer)viewer.setSelection(highlighted,findingFocus?(findingFocus.indices||new Set()):stepMeshes);
     syncVisibility();
     const replaying=motionPresentation?.playing;
     jointPanel.sync(replaying?{...current,busy:true}:current,chosen,viewer);
@@ -174,6 +192,7 @@
   }
   function selectFromView(id,{additive=false}={}){
     if(blocked())return;
+    stepFocusParts.clear();
     findingFocus=null;
     if(!id){if(!additive)chosen.clear();}
     else if(current?.device_ir?.components.some(c=>c.id===id)){
@@ -248,7 +267,7 @@
         button.onclick=()=>{if(data.frame||data.interfaceId)interfaceChoices.set(data.targetId,data.frame?.id||data.interfaceId);selectFromView(data.targetId);};row.append(button);item.dataset.targetId=data.targetId||'';}
       else if(data.kind==='joint_class'){const button=element('button',name,'device-tree-class');button.type='button';button.onclick=()=>setExpanded(id,collapsed.has(id));row.append(button);}
       else{const label=element('label'),input=document.createElement('input');input.type='checkbox';input.value=id;input.checked=chosen.has(id);
-        input.onchange=()=>{findingFocus=null;if(input.checked)chosen.add(id);else chosen.delete(id);syncSelection(input.checked?id:null);};
+        input.onchange=()=>{findingFocus=null;stepFocusParts.clear();if(input.checked)chosen.add(id);else chosen.delete(id);syncSelection(input.checked?id:null);};
         const text=element('span',undefined,'device-tree-caption');text.append(element('span',name),element('small',j?'运动副实例':c.type));text.title=name;text.onclick=e=>{e.preventDefault();selectFromView(id,{additive:e.ctrlKey||e.metaKey});};label.append(input,text);row.append(label);
         if(data.kind==='component'){const eye=element('button','◉','device-tree-eye');eye.type='button';eye.dataset.visibilityComponent=id;
           eye.onclick=()=>{findingFocus=null;const branch=visibilitySelection([id],false),shown=visibleComponents===null||[...branch].some(k=>visibleComponents.has(k));visibleComponents=new Set(visibleComponents??current.device_ir.components.map(c=>c.id));for(const k of branch)shown?visibleComponents.delete(k):visibleComponents.add(k);visibilityMode='custom';syncSelection();};row.append(eye);}}
@@ -315,6 +334,7 @@
   }
   function controls(){
     const busy=blocked(),ready=!!current?.scene_ready;
+    stepPanel?.setBusy(busy);
     $('ds-package-import').disabled=busy;
     $('ds-robotcell-prepare').disabled=busy;
     $('ds-station-prepare').disabled=busy;
@@ -340,7 +360,7 @@
     $('ds-build').disabled=busy||!current?.can_build;
     $('ds-check').disabled=busy||!ready||!!current?.geometry_only;$('ds-check').title=current?.geometry_only?'组件行为仍有未解决问题，当前仅显示静态几何预览':'';$('ds-revalidate').disabled=busy||!current?.candidates?.length;
     $('ds-freeze').disabled=busy||!current?.all_approved||!current?.can_build||current.model_frozen;
-    $('ds-freeze').title=!current?.all_approved?'全部组件审批后可用':!current?.can_build?'当前组件复查未通过，请先修复':'通过整机行为检查后冻结';
+    $('ds-freeze').title=current?.resource_package?'整场景冻结需要通过验收检查':!current?.all_approved?'全部组件审批后可用':!current?.can_build?'当前组件复查未通过，请先修复':'通过整机行为检查后冻结';
     $('ds-stop').hidden=!current?.busy;$('ds-stop').disabled=working||current?.phase==='stopping';
     $('ds-tasks').disabled=working;$('ds-review-close').disabled=working;
     $('ds-edit').disabled=busy||!!current?.robotcell||jointPanel.active||!viewer?.jointPreviewVersion||!$('ds-edit-request').value.trim();
@@ -365,7 +385,7 @@
   function syncDialogScroll(){document.documentElement.classList.toggle('device-dialog-open',!!document.querySelector('dialog[open]'));}
   $('ds-settings-open').onclick=()=>$('ds-settings').showModal();
   $('ds-settings-close').onclick=()=>$('ds-settings').close();
-  for(const dialog of [$('ds-settings'),$('ds-results-dialog'),$('ds-review-dialog'),$('ds-history-dialog'),$('ds-motion-code-dialog')]){dialog.addEventListener('close',syncDialogScroll);new MutationObserver(syncDialogScroll).observe(dialog,{attributes:true,attributeFilter:['open']});}
+  for(const dialog of [$('ds-settings'),$('ds-results-dialog'),$('ds-review-dialog'),$('ds-history-dialog'),$('ds-motion-code-dialog'),$('ds-design-intake')]){dialog.addEventListener('close',syncDialogScroll);new MutationObserver(syncDialogScroll).observe(dialog,{attributes:true,attributeFilter:['open']});}
   async function loadListing(){
     const result=await api('/api/device-scenes'),key=JSON.stringify(result.tasks);
     historyRecords=result.tasks;historySelection=new Set([...historySelection].filter(id=>historyRecords.some(r=>r.id===id)));renderHistory();
@@ -435,15 +455,43 @@
       const result=await api('/api/device-scene/'+action,{task:current?.id,revision:current?.revision,...data});
       if(version!==sourceVersion)return false;
       accepted=true;onAccepted?.(result);render(result);
-      if(['import-package','create','prepare-robotcell','prepare-station'].includes(action))$('ds-settings').close();
+      if(['import-package','create','prepare-robotcell','prepare-station','prepare-step'].includes(action))$('ds-settings').close();
       await loadListing();return true;
     }catch(exc){error(exc.message);if(accepted&&onAccepted){schedule();return true;}return false;}
     finally{working=false;controls();}
+  }
+  function focusStepParts(parts,{reveal=false,jointPart}={}){
+    stepFocusParts=new Set(parts);
+    findingFocus=null;
+    visibilityMode='all';
+    if(reveal&&viewer?.showCollision){viewer.showCollision=false;$('ds-show-collision').checked=false;}
+    const component=jointPart&&viewer?.meshes.find(mesh=>mesh.stepPart===jointPart&&!mesh.collisionProxy)?.componentId;
+    if(component)chosen.add(component);
+    syncSelection();
+    const indices=viewer?.selectedMeshIndices;
+    if(!indices?.size)return 0;
+    if(reveal){
+      fitSelection();
+      $('ds-viewer').scrollIntoView({block:'nearest',behavior:'smooth'});
+    }
+    return new Set([...indices].map(index=>viewer.meshes[index].stepPart)).size;
+  }
+  function renderStep(record){
+    if(record?.step_setup&&!stepPanel){
+      stepPanel=new globalThis.StepAuthoringPanel($('ds-step-authoring'),async (action,data,onAccepted)=>{
+        const ok=await post(action,data,onAccepted);
+        if(!ok&&stepPanel.message)stepPanel.message.textContent=$('ds-error').textContent;
+        return ok;
+      },focusStepParts,
+        task=>{stationSubmitted=task;});
+    }
+    stepPanel?.render(record);
   }
   function render(record){
     if(current?.id!==record?.id||current?.preview_revision!==record?.preview_revision)findingFocus=null;
     const changed=current?.id!==record?.id;if(changed){reviewSelection.clear();reviewContext=null;$('ds-results-dialog').close();$('ds-review-dialog').close();$('ds-review-search').value='';$('ds-review-filter').value='all';playing=false;replay=null;resultKey='';componentKey='';$('ds-aml').value='';$('ds-edit-request').value='';$('ds-replay-time').value=0;$('ds-replay-clock').textContent='0.00 s';$('ds-play').textContent='播放测试回放';}
     if(changed){testSelection.clear();testModulesKey='';testReplayVersion++;$('ds-test-replay').value='';$('ds-test-signals').textContent='';$('ds-robotcell-confirm').checked=false;$('ds-package-audit').open=false;$('ds-resource-tools').open=false;}
+    if(changed||current?.step_setup?.stage!==record?.step_setup?.stage)stepFocusParts.clear();
     if(changed){visibilityMode='only';visibleComponents=null;visibilityModel='';$('ds-component-search').value='';if(viewer)viewer.reset();}
     const previouslyReady=current?.scene_ready,previouslyRecheck=current?.station_setup?.can_recheck_motion;
     current=record;if(current)localStorage.setItem('device-scene-task',current.id);else localStorage.removeItem('device-scene-task');
@@ -465,6 +513,7 @@
     renderAmlSource();
     renderTestModules();
     renderStationReview();
+    renderStep(current);
     renderRobotCell();
     renderAmlIO();
     $('ds-playback-card').hidden=!current?.scene_ready;
@@ -498,6 +547,12 @@
       $('ds-status').textContent=current.busy?(phaseNames[current.phase]||'处理中'):stationReviewStatus(current.station_setup.review)||'工位审查未完成';
       $('ds-pipeline').hidden=false;
       $('ds-pipeline').textContent=(current.station_setup.source_mode==='dae'?'DAE 设备模型':'已有 AML')+' → 工位布局审查 → MuJoCo 装配 → OPC UA 工艺验证';
+    }
+    if(current.step_setup){
+      const stepTitles={dae:'核对初态和可动关节',io:'待确认 AML 和 IO',assembled:'已生成标准 AML'};
+      $('ds-status').textContent=current.busy?(phaseNames[current.phase]||'处理中'):stepTitles[current.step_setup.stage];
+      $('ds-pipeline').hidden=false;
+      $('ds-pipeline').textContent='STEP → DAE 初态与关节 → AML 和 IO → OPC UA 验证';
     }
     $('ds-preview-note').dataset.frozen=String(current.model_frozen);
     $('ds-stage').textContent=current.stage||'';
@@ -706,6 +761,7 @@
     $('ds-robotcell-motion-open').hidden=!visible;
     $('ds-motion-monitor').hidden=!visible;
     $('ds-motion-observed').hidden=!visible;
+    $('ds-package-motion-evidence').hidden=!(current?.resource_package&&motion?.status==='passed'&&motion.openplc_verified===true);
     syncRobotCellMotion(motion);
     if(!visible)return;
     const statuses={passed:'验证通过',generated:'PLCopen XML 已生成',failed:'验证失败',stopping:'正在停止 OPC UA 运动验证',cancelled:'已停止',interrupted:'运行已中断',stale:'AML 或场景已变化，请重新验证'};
@@ -719,10 +775,12 @@
     }
     if(motion.status==='failed'&&stages[motion.stage])parts.push(stages[motion.stage]);
     if(motion.confirmed_feedback_scans)parts.push(`PLC 已核对 ${motion.confirmed_feedback_scans} 个反馈采样`);
+    if(motion.enable_cleared)parts.push('结束后 PLC 已清使能');
     if(motion.inactive_qpos_unchanged&&motion.bound_component_ids?.length>motion.component_ids?.length)parts.push('未选设备保持初始关节位置');
     if(motion.error)parts.push(sceneText.errorMessage(motion.error));
-    for(const id of ['ds-motion-status','ds-robotcell-motion-status']){
-      const status=$(id),text=parts.join(' · ');
+    const text=parts.join(' · ');
+    for(const id of ['ds-motion-status','ds-robotcell-motion-status','ds-package-motion-status']){
+      const status=$(id);
       if(status.textContent!==text)status.textContent=text;
       status.classList.toggle('device-error',motion.status==='failed');
     }
@@ -775,7 +833,7 @@
     const deviceName=id=>names.get(id)||id;
     const fields=[`MuJoCo ${sample.t_s.toFixed(2)} s`,`PLC 步序 ${sample.state}`];
     if(Number.isInteger(scan))fields.push(`PLC 扫描 #${scan}`);
-    if(!enables.length&&Number.isInteger(sample.plc_enable))fields.push(`PLC 使能 ${sample.plc_enable}`);
+    if(!enables.length&&Number.isInteger(sample.plc_enable))fields.push(`采样时 PLC 使能 ${sample.plc_enable}`);
     fields.push(`仿真已发布 #${sent ?? '—'}`);
     if(!echoes||echo)fields.push(`PLC 回响 #${echo||'—'}`);
     fields.push(verdict);
@@ -947,8 +1005,11 @@
     document.querySelector('[data-ds-open="checks"]').textContent='检查结果'+(checked?' · '+checked.checks.filter(c=>c.passed).length+'/'+checked.checks.length:'');
     const checks=$('ds-checks'),audit=$('ds-package-audit-content');checks.replaceChildren();audit.replaceChildren();
     const resource=current.resource_package,host=resource?audit:checks;
+    const findings=current.pending||[],hasFindings=!!findings.length;
+    const evidenceGaps=findings.filter(finding=>finding.required);
+    const onlyEvidenceGaps=hasFindings&&evidenceGaps.length===findings.length;
     $('ds-package-audit').hidden=!resource;
-    $('ds-package-audit-title').textContent='装配与核查明细'+(current.pending?.length?' · '+current.pending.length+' 类待确认项':'');
+    $('ds-package-audit-title').textContent='装配与核查明细'+(hasFindings?' · '+findings.length+(onlyEvidenceGaps?' 类整场景验收缺项':' 类核查事项'):'');
     const missingHost=$('ds-missing-resources');missingHost.replaceChildren();missingHost.hidden=!resource||!current.missing_resources?.length;
     if(!missingHost.hidden){
       const files=element('ul',undefined,'device-missing-files');
@@ -964,14 +1025,17 @@
         const row=element('section',undefined,'device-io-status');row.dataset.status=io.status;
         row.append(element('h3','独立 IO 绑定 · '+({bound:'已绑定',configured:'配置已匹配',mismatch:'绑定需修复',not_applicable:'未覆盖当前场景',unavailable:'配置不可用'}[io.status]||'待确认')));
         for(const c of io.components||[])row.append(element('p',c.name+' · '+c.joint_count+' 个关节 · '+c.variable_count+' 个 PLC 变量'));
-        row.append(element('p',io.message),element('p',current.robotcell?'组件 IO 的连接与结果见上方检验记录。':'当前连接状态未在此检查；组件 IO 绑定不代表整场景验收通过。','device-help'));host.append(row);
+        row.append(element('p',io.message));host.append(row);
       }
-      host.append(element('h3','场景待确认项'),element('p','数量按各类问题分别统计，同一组件或连接可能重复出现。','device-help'));
-      for(const pending of current.pending||[]){
+      if(hasFindings)host.append(element('h3',onlyEvidenceGaps?'整场景验收缺项':'装配核查与验收缺项'));
+      if(evidenceGaps.length)host.append(element('p','整场景验收由测试报告判定。展开缺项可查看所需资料。','device-help'));
+      for(const pending of findings){
         const row=element('details',undefined,'device-pending-row');row.dataset.code=pending.code;
         const key='check:'+pending.code;row.dataset.findingKey=key;
-        row.append(element('summary',(pending.title||pending.code)+(pending.count!==undefined?' · '+pending.count+' 项':'')));
-        row.append(element('p',pending.message||'请查看原始记录。'),element('p',pending.action||'核对来源与缺项。'));
+        const title=pending.code==='runtime_behavior_mapping_missing'?'整场景行为尚未验收':pending.title||pending.code;
+        row.append(element('summary',title+(pending.count!==undefined?' · '+pending.count+' 项':'')));
+        if(pending.required)row.append(element('p','所需资料包括'+pending.required+'。'));
+        else row.append(element('p',pending.message||'请查看原始记录。'),element('p',pending.action||'核对来源与缺项。'));
         if(pending.affected_examples?.length){
           const all=pending.affected_examples.length===pending.count;
           row.append(element('p',all?'涉及对象':'涉及对象示例','device-help'));
@@ -1033,7 +1097,7 @@
       const joints=(current.package_assembly.joint_records||[]).filter(j=>!j.locked);
       const jointDetails=element('details');jointDetails.append(element('summary','查看导入的 '+joints.length+' 个可动关节'));
       table(jointDetails,['名称','类型','范围（m / rad）','初值','源文件'],joints.map(j=>[j.name,j.type,j.range,j.initial,j.source_file]));facts.append(jointDetails);
-      $('ds-boundary').textContent='资源装配预览；补齐缺项并完成结构、碰撞和 IO 校验后才能冻结。';
+      $('ds-boundary').textContent=current.robotcell_setup?.can_verify?'工位位置测试可通过 OPC UA 运行。整场景验收缺项见检查结果。':'当前场景可用于资源装配预览。整场景验收缺项见检查结果。';
     }
   }
   function renderResourceResolution(){
@@ -1191,15 +1255,23 @@
     await post('import-package',{path,aliases});
   };
   function renderStationSource(){
-    const aml=$('ds-station-source-mode').value==='aml';
-    $('ds-station-dae-fields').hidden=aml;$('ds-station-aml-fields').hidden=!aml;
-    $('ds-station-dae-paths').required=!aml;$('ds-station-aml-path').required=aml;
+    const mode=$('ds-station-source-mode').value,aml=mode==='aml',dae=mode==='dae',step=mode==='step';
+    $('ds-station-dae-fields').hidden=!dae;$('ds-station-aml-fields').hidden=!aml;$('ds-station-step-fields').hidden=!step;
+    $('ds-station-dae-paths').required=dae;$('ds-station-aml-path').required=aml;$('ds-station-step-path').required=step;
+    $('ds-station-options').hidden=step;$('ds-station-request').required=!step;
+    $('ds-station-prepare').textContent=step?'读取 STEP 并预览':'审查工位布局';
   }
   $('ds-station-source-mode').onchange=renderStationSource;
   $('ds-station-review-open').onclick=openStationReview;
   $('ds-station-form').onsubmit=async event=>{
     event.preventDefault();if(blocked())return;
     const request=$('ds-station-request').value.trim(),aml=$('ds-station-source-mode').value==='aml';
+    if($('ds-station-source-mode').value==='step'){
+      const path=$('ds-station-step-path').value.trim(),up_axis=$('ds-station-step-up').value;
+      const intake_batch=intakeStep?.path===path ? intakeStep.batch : undefined;
+      chosen.clear();await post('prepare-step',{path,up_axis,request,intake_batch});
+      return;
+    }
     const paths=$('ds-station-dae-paths').value.split(/\r?\n/).map(path=>path.trim()).filter(Boolean);
     const file=aml?$('ds-station-io').files[0]:null;
     if(!request){error('请填写工位布局与工艺要求');return;}
@@ -1219,8 +1291,53 @@
     const dae=$('ds-robotcell-source-kind').value==='model';
     $('ds-robotcell-path-label').textContent=dae?'DAE 完整路径':'原始 AML 完整路径';
     $('ds-robotcell-path').placeholder=dae?'D:/项目/机器人/robot.dae':'D:/项目/RobotCell/AmlDocument.aml';
-    $('ds-robotcell-source-hint').textContent=dae?'填写后端主机上的 .dae 完整路径，保留外部 DAE 引用的相对目录。文件须含连杆与几何、旋转关节的轴向、限位及初始角度。纯网格需要先从 CAD 导出运动学。':'填写后端主机上的 AML 完整路径，保留引用的 DAE、XSD 和行为文件的相对目录。';
+    $('ds-robotcell-source-hint').textContent=dae?'填写后端主机上的 .dae 完整路径，保留外部 DAE 引用的相对目录。文件须含连杆与几何、旋转关节的轴向、限位及初始角度。分件静态模型可先用“运动学 DAE”补充运动关系。':'填写后端主机上的 AML 完整路径，保留引用的 DAE、XSD 和行为文件的相对目录。';
   }
+  function fillDesignIo(input,batch){
+    const [entry,...others]=batch.handoff?.io||[];
+    if(!entry?.data||others.length)return;
+    const picker=new DataTransfer();
+    picker.items.add(new File([JSON.stringify(entry.data)],entry.name.split('/').pop(),{type:'application/json'}));
+    input.files=picker.files;
+  }
+  function useDesignIntake({type,items},batch){
+    intakeStep=type==='step' ? {batch:batch.id,path:items[0].path} : null;
+    const request=batch.request||batch.handoff?.process?.[0]?.data||'';
+    $('ds-design-intake').close();
+    if(type==='motion'){
+      const joints=batch.items.filter(row=>row.role==='kinematics'&&/\.json$/i.test(row.name));
+      openDae({path:items[0].path,jointPath:joints.length===1?joints[0].path:'',request});
+      return;
+    }
+    const settings=$('ds-settings');
+    if(!settings.open)settings.showModal();
+    if(type==='dae'&&items.length===1){
+      const robotcell=$('ds-robotcell-form');
+      robotcell.reset();$('ds-robotcell-source-kind').value='model';renderRobotCellSource();
+      $('ds-robotcell-path').value=items[0].path;$('ds-robotcell-request').value=request;
+      fillDesignIo($('ds-robotcell-io'),batch);
+      robotcell.querySelector('details').open=true;
+      $('ds-robotcell-path').focus();
+      return;
+    }
+    $('ds-station-form').reset();$('ds-station-source-mode').value=type;renderStationSource();
+    $('ds-station-request').value=request;
+    const input=$({step:'ds-station-step-path',aml:'ds-station-aml-path',dae:'ds-station-dae-paths'}[type]);
+    input.value=items.map(item=>item.path).join('\n');
+    if(type==='aml')fillDesignIo($('ds-station-io'),batch);
+    input.focus();
+  }
+  function openDesignIntake(batch,preferMotion=false){
+    if(!globalThis.DesignIntake)return;
+    if(!designIntake)designIntake=new DesignIntake($('ds-design-intake'),api,useDesignIntake);
+    void designIntake.open(batch,preferMotion);
+  }
+  $('ds-design-intake-open').onclick=()=>openDesignIntake();
+  function openDae(options){
+    if(!daePanel)daePanel=new DaeAuthoring($('ds-dae'),api,()=>openDesignIntake(null,true));
+    daePanel.open(options);
+  }
+  $('ds-dae-open').onclick=()=>openDae();
   $('ds-robotcell-source-kind').onchange=renderRobotCellSource;
   $('ds-robotcell-form').onsubmit=async event=>{
     event.preventDefault();if(blocked())return;
@@ -1277,6 +1394,7 @@
     }
   };
   $('ds-motion-monitor-open').onclick=moveToRobotCellMonitor;
+  $('ds-package-motion-open').onclick=moveToRobotCellMonitor;
   $('ds-motion-stop').onclick=()=>post('stop');
   $('ds-motion-replay').onclick=()=>playRobotCellMotion(motionPresentation);
   $('ds-motion-code-close').onclick=()=>$('ds-motion-code-dialog').close();
@@ -1318,7 +1436,7 @@
   $('ds-test-replay').onchange=async()=>{playing=false;replay=null;testReplayVersion++;$('ds-replay-time').value=0;$('ds-play').textContent='播放测试回放';try{await loadReplay();applyFrame(0);}catch(exc){error(exc.message);}};
   $('ds-stop').onclick=()=>post('stop');
   $('ds-edit-request').oninput=controls;
-  $('ds-clear-selection').onclick=()=>{if(blocked())return;findingFocus=null;chosen.clear();syncSelection();};
+  $('ds-clear-selection').onclick=()=>{if(blocked())return;findingFocus=null;stepFocusParts.clear();chosen.clear();syncSelection();};
   for(const button of document.querySelectorAll('[data-ds-visibility]'))button.onclick=()=>changeVisibility(button.dataset.dsVisibility);
   $('ds-component-search').oninput=filterComponents;
   $('ds-linked-visibility').onchange=()=>{syncVisibility();fitSelection();};
@@ -1380,6 +1498,19 @@
   $('ds-show-mechanism').onchange=()=>{if(viewer)viewer.showMechanism=$('ds-show-mechanism').checked;};
   function animate(now){requestAnimationFrame(animate);if(!playing||!replay||$('workflow-panel-3').hidden)return;const time=replayOffset+(now-replayStart)/1000*Number($('ds-replay-speed').value),end=replay.frames.at(-1).time_s;applyFrame(Math.min(time,end));if(time>=end){playing=false;$('ds-play').textContent='重新播放测试';}}
   requestAnimationFrame(animate);
-  window.DeviceScenes={configure(value){config=value;clearRetiredSources(value.retired_device_scene_tasks);},useAml,isBusy:blocked,async activate(){try{await loadListing();if(!current){const id=new URLSearchParams(location.search).get('scene_task')||localStorage.getItem('device-scene-task');if(id){try{await selectTask(id);}catch(exc){localStorage.removeItem('device-scene-task');error(exc.message);}}}else await poll();}catch(exc){error('无法连接设备场景服务：'+exc.message);}}};
+  window.DeviceScenes={configure(value){config=value;clearRetiredSources(value.retired_device_scene_tasks);},useAml,isBusy:blocked,async activate(){
+    if(!designIntake&&globalThis.DesignIntake){
+      const query=new URLSearchParams(location.search);
+      if(query.get('intake')==='1')openDesignIntake(query.get('intake_batch'));
+    }
+    try{await loadListing();if(!current){const id=new URLSearchParams(location.search).get('scene_task')||localStorage.getItem('device-scene-task');if(id){try{await selectTask(id);}catch(exc){localStorage.removeItem('device-scene-task');error(exc.message);}}}else await poll();}catch(exc){error('无法连接设备场景服务：'+exc.message);}
+  }};
   controls();
+  if(globalThis.DaeAuthoring){
+    const motion=new URLSearchParams(location.search).get('motion_dae');
+    if(motion){
+      if($('workflow-panel-3').hidden)$('workflow-tab-3').click();
+      openDae({id:motion==='1'?'':motion});
+    }
+  }
 })();

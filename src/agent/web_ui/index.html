@@ -11,6 +11,9 @@
   <script src="/device_tree.js" defer></script>
   <script src="/device_scene_i18n.js" defer></script>
   <script src="/joint_preview.js" defer></script>
+  <script src="/step_authoring.js" defer></script>
+  <script src="/design_intake.js" defer></script>
+  <script src="/handoff_authoring.js" defer></script>
   <script src="/device_scene.js" defer></script>
 </head>
 <body>
@@ -154,7 +157,7 @@
     </div>
   </section>
   <section id="workflow-panel-3" aria-labelledby="workflow-tab-3" hidden>
-    <div class="device-heading"><div><h2>设备场景生成</h2></div><button id="ds-new" type="button">新建场景</button></div>
+    <div class="device-heading"><div><h2>设备场景生成</h2></div><div class="device-heading-actions"><button id="ds-design-intake-open" class="primary" type="button" aria-haspopup="dialog" aria-controls="ds-design-intake">导入设计资料</button><button id="ds-dae-open" type="button" aria-haspopup="dialog" aria-controls="ds-dae">运动学 DAE</button><button id="ds-new" type="button">新建场景</button></div></div>
     <p id="ds-error" class="device-error" role="alert" hidden></p>
     <div class="device-layout">
       <div class="device-main">
@@ -213,6 +216,7 @@
             <div id="ds-robotcell-motion-sample" class="device-aml-io-table"></div>
             <div id="ds-robotcell-motion-files" class="device-downloads" aria-label="OPC UA 运动验证产物"></div>
           </details>
+          <section id="ds-step-authoring" class="device-step-authoring" aria-label="STEP 工位准备" hidden></section>
           <p id="ds-stage" class="device-stage" role="status" aria-live="polite"></p>
           <div class="device-actions"><button id="ds-station-review-open" type="button" aria-haspopup="dialog" aria-controls="ds-results-dialog" hidden>查看工位布局审查</button><button id="ds-build" disabled>重建场景</button><button id="ds-check" disabled>检查设备行为</button><button id="ds-revalidate" disabled>重查组件</button><button id="ds-freeze" disabled>构建并冻结设备模型</button><button id="ds-stop" class="device-stop" hidden>停止当前操作</button></div>
           <p id="ds-boundary" class="device-help">新组件经人工审批、整机检查通过后才能冻结。PLC 验收单独执行。</p>
@@ -228,6 +232,159 @@
     </div>
   </section>
 </main>
+<dialog id="ds-dae" aria-labelledby="ds-dae-title">
+  <div class="dae-bar">
+    <h2 id="ds-dae-title">运动学 DAE</h2>
+    <div id="ds-dae-history" class="dae-row" hidden>
+      <select id="ds-dae-versions" aria-label="查看运动版本"></select>
+      <button type="button" id="ds-dae-compare" hidden>看上一版</button>
+    </div>
+    <span class="dae-spacer"></span>
+    <button id="ds-dae-edit-open" type="button" aria-expanded="false" aria-controls="ds-dae-edit" hidden>按文字调整</button>
+    <button id="ds-dae-reset" type="button" hidden>更换模型</button>
+    <button id="ds-dae-close" type="button" aria-label="关闭运动学 DAE">×</button>
+  </div>
+  <div id="ds-dae-alert" role="alert" hidden></div>
+  <div id="ds-dae-info" class="dae-row">
+    <div id="ds-dae-info-text">
+      <div id="ds-dae-status" role="status" hidden></div>
+      <div id="ds-dae-change" hidden></div>
+    </div>
+    <nav id="ds-dae-downloads" class="dae-row" aria-label="下载已生成的文件" hidden></nav>
+  </div>
+  <div id="ds-dae-setup">
+    <p class="dae-lead">从静态模型生成可动部件</p>
+    <p>用一句话说明哪个部件怎么动、谁跟着动。看过动画后，还可以直接提出修改。</p>
+    <div class="dae-examples">
+      <button type="button" id="ds-dae-static">
+        <svg aria-hidden="true" viewBox="0 0 48 48"><ellipse cx="24" cy="25" rx="19" ry="9"/><path d="M5 25v7c0 12 38 12 38 0v-7M24 25l12-5M13 12c4-6 18-7 23-1m-6 0 6 1-1-6"/></svg>
+        <span><strong>试一试静态转盘</strong><small>让静止的工件跟着转盘转</small></span>
+      </button>
+      <button type="button" id="ds-dae-arm">
+        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="m8 15 16-9 16 9-16 9zM8 15v18l16 9 16-9V15M24 24v18M16 29v-8l16-10"/></svg>
+        <span><strong>机械臂1 · STEP</strong><small>按 Y 轴向上读取装配体</small></span>
+      </button>
+      <button type="button" id="ds-dae-rail">
+        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M4 40h40M10 35h16v5H10zM14 35l6-12L11 13m12 22 4-14-9-10M18 8h17v5H18M35 11v9M31 24v-5h8v5"/><circle cx="13" cy="10" r="5"/><circle cx="23" cy="22" r="3"/></svg>
+        <span><strong>ST010 机械臂</strong><small>看六轴运动，调整导轨随动</small></span>
+      </button>
+    </div>
+    <form id="ds-dae-form">
+      <div class="dae-row"><label for="ds-dae-path">使用自己的 DAE、STEP 或装配索引</label><span class="dae-spacer"></span>
+        <button type="button" id="ds-dae-intake">从电脑导入资料</button>
+      </div>
+      <input type="text" id="ds-dae-path" required spellcheck="false" placeholder="填写服务端完整路径，例如 D:/设备/转盘.dae 或 D:/工位/index.json">
+      <p id="ds-dae-guidance">STEP 按 Y 轴向上导入。使用装配索引时，请保留 index.json 和 dae_lib 的相对路径。</p>
+      <details id="ds-dae-joint-options">
+        <summary>关节资料（选填）</summary>
+        <p id="ds-dae-joints-help"></p>
+        <div class="dae-row">
+          <input type="text" id="ds-dae-joints" aria-label="关节资料完整路径" spellcheck="false" placeholder="填写关节 JSON 完整路径或选择文件">
+          <button id="ds-dae-joints-select" type="button">选择关节 JSON</button>
+          <input type="file" id="ds-dae-joints-upload" aria-label="选择关节 JSON" accept=".json,application/json" hidden>
+        </div>
+      </details>
+      <label for="ds-dae-request">运动要求（已有运动资料时可留空）</label>
+      <textarea id="ds-dae-request" rows="3" maxlength="12000" placeholder="例如，底座固定，转盘绕 Z 轴转动 30 度，指针跟随转盘。"></textarea>
+      <div class="dae-row">
+        <select id="ds-dae-recent" aria-label="最近的运动学任务" hidden></select>
+        <button id="ds-dae-resume" type="button" hidden>继续上次任务</button>
+        <span class="dae-spacer"></span>
+        <button id="ds-dae-start" type="submit" class="primary">生成运动预览</button>
+      </div>
+    </form>
+  </div>
+  <form id="ds-dae-edit" hidden>
+    <label for="ds-dae-feedback">希望怎样调整运动？</label>
+    <textarea id="ds-dae-feedback" required rows="2" maxlength="12000" placeholder="例如，工件也跟着转盘转动。也可以粘贴旧版反馈文件内容。"></textarea>
+    <div id="ds-dae-nodes" class="dae-row"></div>
+    <div class="dae-row">
+      <button type="button" id="ds-dae-import">读取离线反馈</button>
+      <input id="ds-dae-file" type="file" accept=".json,application/json" hidden>
+      <span id="ds-dae-note">可以读取 motion-feedback.json</span>
+      <span class="dae-spacer"></span>
+      <span id="ds-dae-agent-place"></span>
+      <button id="ds-dae-revise" class="primary" type="submit">重新生成预览</button>
+    </div>
+  </form>
+  <div id="ds-dae-stage" hidden></div>
+  <div id="ds-dae-model" class="dae-row">
+    <label id="ds-dae-agent-label" title="本地规则无法判断时，将向已配置模型发送反馈、零件名称和相关关节或位姿信息"><input id="ds-dae-agent" type="checkbox" aria-describedby="ds-dae-agent-notice"> 允许 Agent 辅助</label>
+    <span id="ds-dae-agent-notice">先按本地规则处理。启用后，无法判断的零件关系可交给已配置模型，发送反馈、节点名和相关装配信息。</span>
+  </div>
+</dialog>
+<dialog id="ds-design-intake" class="asset-dialog design-intake-dialog" aria-labelledby="ds-design-intake-title">
+  <div class="asset-dialog-head"><h2 id="ds-design-intake-title">导入设计资料</h2><button id="ds-design-intake-close" type="button" aria-label="关闭设计资料导入">×</button></div>
+  <div class="asset-dialog-body design-intake-body">
+    <form id="ds-design-intake-form">
+      <p class="design-intake-intro">按手头资料选填。登记后可查看哪些内容能直接读取、哪些需要补充。生成 DAE 时确认初态、主动轴和随动零件，生成 AML 时确认设备安装和 IO 映射。</p>
+      <fieldset class="design-intake-fields" id="ds-design-intake-fields" aria-label="工位设计资料">
+        <section class="design-intake-group design-intake-model" data-design-role="geometry" aria-labelledby="ds-intake-geometry-title">
+          <div class="design-intake-group-head"><h3 id="ds-intake-geometry-title">设备模型</h3><span data-design-status>选填</span></div>
+          <p>STEP、DAE 和 AML 可带入现有入口。STL 等网格先登记为几何参考，使用前核对长度单位和坐标系。</p>
+          <div class="design-intake-model-inputs">
+            <label>选择设备模型文件<input id="ds-intake-geometry" data-design-file type="file" multiple></label>
+            <label>选择资源目录<input id="ds-intake-directory" data-design-file type="file" webkitdirectory multiple></label>
+          </div>
+          <details class="design-intake-paths"><summary>填写服务端文件路径</summary>
+            <label for="ds-intake-geometry-paths">完整路径，每行一条</label>
+            <textarea id="ds-intake-geometry-paths" rows="2" spellcheck="false" placeholder="D:/项目/设备.step"></textarea>
+          </details>
+          <p class="design-intake-default">独立 DAE 可直接补充运动关系。装配索引请将 index.json 和 dae_lib 一起按目录提交，保留相对路径。</p>
+        </section>
+        <section class="design-intake-group" data-design-role="kinematics" aria-labelledby="ds-intake-kinematics-title">
+          <div class="design-intake-group-head"><h3 id="ds-intake-kinematics-title">关节与随动关系</h3><span data-design-status>选填</span></div>
+          <p>轴心、轴向、父子连杆、随动件、初始姿态和限位。优先提交关节 JSON，也可提供装配图或设备手册。</p>
+          <label class="sr-only" for="ds-intake-kinematics">选择关节与随动资料</label>
+          <input id="ds-intake-kinematics" data-design-file type="file" multiple>
+          <p class="design-intake-default">已有运动副 JSON 可直接带入。缺少资料时可用文字说明哪些零件会一起动，再看动画确认。</p>
+        </section>
+        <section class="design-intake-group" data-design-role="layout" aria-labelledby="ds-intake-layout-title">
+          <div class="design-intake-group-head"><h3 id="ds-intake-layout-title">工位布局与安装</h3><span data-design-status>选填</span></div>
+          <p>工位平面图、设备安装位姿、工具与夹具连接。可提交布局 JSON、图纸或说明。</p>
+          <label class="sr-only" for="ds-intake-layout">选择工位布局与安装资料</label>
+          <input id="ds-intake-layout" data-design-file type="file" multiple>
+          <p class="design-intake-default">优先沿用源装配。缺少安装信息时，可据已有资料给出工位草案。</p>
+        </section>
+        <section class="design-intake-group" data-design-role="io" aria-labelledby="ds-intake-io-title">
+          <div class="design-intake-group-head"><h3 id="ds-intake-io-title">PLC IO</h3><span data-design-status>选填</span></div>
+          <p>含 <code>io_list</code> 的 JSON 可直接读取。Excel、CSV 点表可作为名称、地址、方向、类型、单位和关节映射的参考。</p>
+          <label class="sr-only" for="ds-intake-io">选择 PLC IO 资料</label>
+          <input id="ds-intake-io" data-design-file type="file" multiple>
+          <p class="design-intake-default">保留自带的 IO，缺少时可分配隔离测试地址。AML 审查时核对信号与实际关节的映射。</p>
+        </section>
+        <section class="design-intake-group" data-design-role="process" aria-labelledby="ds-intake-process-title">
+          <div class="design-intake-group-head"><h3 id="ds-intake-process-title">工艺需求</h3><span data-design-status>选填</span></div>
+          <p>填写工艺目标、参与设备、动作顺序和到位条件，也可上传 TXT、Markdown 或参考文档。</p>
+          <label class="sr-only" for="ds-intake-process-text">填写工艺动作</label>
+          <textarea id="ds-intake-process-text" rows="2" maxlength="12000" placeholder="例如 J1 转到 5°，到位停留后回零"></textarea>
+          <label class="sr-only" for="ds-intake-process">选择工艺需求文件</label>
+          <input id="ds-intake-process" data-design-file type="file" multiple>
+          <p class="design-intake-default">缺少工艺说明时，可先准备模型，所需动作留待确认。</p>
+        </section>
+        <section class="design-intake-group" data-design-role="acceptance" aria-labelledby="ds-intake-acceptance-title">
+          <div class="design-intake-group-head"><h3 id="ds-intake-acceptance-title">验收要求</h3><span data-design-status>选填</span></div>
+          <p>通过条件、位置容差、超时时间、碰撞要求和测试范围。可提交测试 JSON 或验收文件。</p>
+          <label class="sr-only" for="ds-intake-acceptance">选择验收要求文件</label>
+          <input id="ds-intake-acceptance" data-design-file type="file" multiple>
+          <p class="design-intake-default">缺少要求时，可提出验收草案。结论以其后实际检查结果为准。</p>
+        </section>
+      </fieldset>
+      <p id="ds-design-intake-error" class="device-error" role="alert" hidden></p>
+      <section id="ds-design-intake-result" class="design-intake-result" aria-labelledby="ds-design-intake-result-title" hidden>
+        <h3 id="ds-design-intake-result-title" tabindex="-1">资料检查与去向</h3>
+        <p id="ds-design-intake-receipt" role="status"></p>
+        <ul id="ds-design-intake-coverage"></ul>
+        <div id="ds-design-intake-handoff" class="design-intake-handoff"></div>
+        <details id="ds-design-intake-file-details" hidden><summary>逐项查看已登记文件</summary><ul id="ds-design-intake-file-records"></ul></details>
+      </section>
+      <div class="design-intake-footer">
+        <span id="ds-design-intake-selection" aria-live="polite">选择任一类文件或填写工艺需求</span>
+        <button id="ds-design-intake-submit" class="primary" type="submit">检查并登记资料</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 <dialog id="ds-settings" class="asset-dialog device-settings-dialog" aria-labelledby="ds-settings-title">
   <div class="asset-dialog-head"><h2 id="ds-settings-title">设备导入与场景记录</h2><button id="ds-settings-close" type="button" aria-label="关闭设备导入与场景记录">×</button></div>
   <div class="asset-dialog-body">
@@ -236,7 +393,7 @@
         <form id="ds-station-form" class="card device-form">
           <h3>工位装配与工艺验证</h3>
           <label for="ds-station-source-mode">设备来源</label>
-          <select id="ds-station-source-mode"><option value="dae">独立 COLLADA DAE 模型</option><option value="aml">已有 AML 资源包</option></select>
+          <select id="ds-station-source-mode"><option value="dae">独立 COLLADA DAE 模型</option><option value="aml">已有 AML 资源包</option><option value="step">STEP 装配体</option></select>
           <div id="ds-station-dae-fields" class="device-station-fields">
             <label for="ds-station-dae-paths">DAE 完整路径（至少两份，每行一个）</label>
             <textarea id="ds-station-dae-paths" rows="3" required placeholder="D:/项目/机器人/robot.dae&#10;D:/项目/输送线/conveyor.dae"></textarea>
@@ -247,10 +404,16 @@
             <label for="ds-station-io">人工 IO 地址表（可选）</label>
             <input id="ds-station-io" type="file" accept=".json,application/json">
           </div>
+          <div id="ds-station-step-fields" class="device-station-fields" hidden>
+            <label for="ds-station-step-path">STEP 完整路径</label>
+            <input id="ds-station-step-path" type="text" placeholder="D:/项目/设备.step">
+            <label for="ds-station-step-up">原模型向上轴</label>
+            <select id="ds-station-step-up"><option value="Y_UP">Y 向上</option><option value="Z_UP">Z 向上</option><option value="X_UP">X 向上</option></select>
+          </div>
           <p class="device-help">填写后端主机可访问的路径，并保留各文件引用的相对资源目录。</p>
           <label for="ds-station-request">工位布局与工艺要求</label>
           <textarea id="ds-station-request" rows="4" maxlength="12000" required placeholder="说明工艺目的、布局和动作顺序。例如三台机械臂在水平面呈三角布置，1 号法兰碰到 2 号后保持，2 号法兰碰到 3 号后保持，3 号末端沿工位 Z 轴向上 100 mm。"></textarea>
-          <div class="device-station-options">
+          <div id="ds-station-options" class="device-station-options">
             <label><input id="ds-station-confirm-layout" type="checkbox"> 布局方案经我确认后再装配</label>
             <label><input id="ds-station-run-motion" type="checkbox"> 工位审查通过后，在专用 OpenPLC 测试环境运行明确的运动要求</label>
           </div>
@@ -364,7 +527,15 @@
         <div id="ds-test-modules" class="device-test-modules"></div>
       </section>
       <div id="ds-checks"></div>
-      <details id="ds-package-audit" hidden><summary id="ds-package-audit-title">装配与核查明细</summary><div id="ds-package-audit-content"></div></details>
+      <details id="ds-package-audit" hidden>
+        <summary id="ds-package-audit-title">装配与核查明细</summary>
+        <section id="ds-package-motion-evidence" class="device-io-status" data-status="bound" aria-label="工位 OPC UA 位置验收" hidden>
+          <h3>工位 OPC UA 位置验收</h3>
+          <p id="ds-package-motion-status" role="status"></p>
+          <button id="ds-package-motion-open" type="button">查看 OPC UA 实测</button>
+        </section>
+        <div id="ds-package-audit-content"></div>
+      </details>
     </section>
     <section id="ds-pane-facts" hidden><div id="ds-facts"></div></section>
     <section id="ds-pane-files" hidden><div id="ds-files" class="device-downloads"></div><pre id="ds-logs" class="workflow-logs"></pre></section>
