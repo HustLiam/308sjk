@@ -104,7 +104,102 @@ def check_motion(fixed, model, test, bodies):
     }
 
 
-def verify(aml, main):
+def position_checks(fixed, checks, bodies):
+    """Filter only known non-position joints. Never let a misspelled source masquerade as one."""
+    by_body = {body: cid for cid, body in bodies.items()}
+    known, aliases = set(), {}
+    for j in fixed.manifest["joints"]:
+        if j["status"] != "active_preview":
+            continue
+        owner = by_body[j["assembly"]]
+        key = owner, j["source_id"].split("#")[-1]
+        require(key not in known, "同一设备中的关节来源不唯一")
+        known.add(key)
+        aliases.setdefault((owner, j["joint"]), []).append(key)
+    mapped = {(j["component_id"], j["source_id"].split("#")[-1]) for j in fixed.joints.values()}
+    selected, other, covered = [], [], set()
+    for test in checks:
+        if "joint" in test:
+            key = test["device"], test["joint"]
+        else:
+            choices = aliases.get((test["device"], test.get("alias")), [])
+            require(len(choices) == 1, "运动检查的关节别名不存在或不唯一")
+            key = choices[0]
+        require(key in known, "检查引用了不存在的模型关节")
+        if key in mapped:
+            selected.append(test)
+            covered.add(key)
+        else:
+            other.append({"id": test.get("id", test.get("name")), "device": key[0], "joint": key[1]})
+    require(mapped and covered == mapped, "有位置接口的关节未全部覆盖")
+    return selected, other
+
+
+def check_gripper(fixed, model):
+    """Probe each direction and its switch independently, without a PLC or a task program."""
+    g = fixed.gripper
+    require(g is not None, "请先通过 --gripper-profile 配置夹爪")
+    device = fixed.bind_dialogue_selection(
+        {
+            "gripper": g["component_id"],
+            "joints": [],
+            "transport": None,
+            "reference_only": {},
+            "terminal_positions": [],
+            "timing_requirements": [],
+        },
+        "核对夹爪开合接口",
+        None,
+    )
+    result = RequirementUnderstander().understand("核对夹爪开合接口", device, task_id="gripper_io_check")
+    spec = result["spec"]
+    require(spec and not result["report"]["pending"], str(result["report"]))
+    scene = fixed.generate(spec)["scene"]
+    prompt = PLCGenerator(None, no_cards=True).build_messages(spec)[-1]["content"]
+    require(
+        len(scene["io_map"]) == 4
+        and all(p["name"] in prompt and p["address"] in prompt for p in g["points"].values()),
+        "代码生成输入缺夹爪信号或地址",
+    )
+    plant = JointPlant(model, scene["joints"], scene["gripper"])
+    grip = plant.gripper
+    start = plant.data.qpos.copy()
+    adr = grip.address
+    records = []
+    for role, switch in (("open", "opened"), ("close", "closed"), ("open", "opened")):
+        cmd = {"open": role == "open", "close": role == "close"}
+        before = plant.data.qpos.copy()
+        plant.step({}, False, 0.01, gripper_commands=cmd)
+        require(np.array_equal(plant.data.qpos, before), "未使能时夹爪发生运动")
+        for step in range(1, 10001):
+            plant.step({}, True, 0.01, gripper_commands=cmd)
+            actual = plant.data.qpos[adr] / grip.factor
+            switches = grip.switches(plant.data)
+            require(
+                all(
+                    value == (abs(actual - g[target]) <= g["tolerance"])
+                    for target, value in (("open", switches["opened"]), ("close", switches["closed"]))
+                ),
+                "夹爪反馈与实际位置不符",
+            )
+            require(
+                np.array_equal(np.delete(start, adr), np.delete(plant.data.qpos, adr)),
+                "夹爪试验带动了其他关节",
+            )
+            if switches[switch]:
+                break
+        require(switches[switch], "夹爪在 100 秒仿真时间内未到位")
+        records.append({"command": role, "position": float(actual), "steps": step, **switches})
+    return {
+        "joint": g["joint"],
+        "unit": g["unit"],
+        "mode": "simulation_only",
+        "plc_executed": False,
+        "checks": records,
+    }
+
+
+def verify(aml, main, *, position_only=False, gripper=False):
     pack = aml.parent
     report = load(pack / "build_report.json")
     require(report["main_sha256"] == sha(main) and report["aml_sha256"] == sha(aml), "输入版本不符")
@@ -151,6 +246,9 @@ def verify(aml, main):
     bodies = {r["aml_id"]: r["body"] for r in fixed.manifest["placements"] if r["body"]}
     checks = load(main.parent / "validation/motion_checks.json")["checks"]
     require(checks, "交付包未提供运动检查")
+    unbound = []
+    if position_only:
+        checks, unbound = position_checks(fixed, checks, bodies)
     records = [check_motion(fixed, mj, t, bodies) for t in checks]
     return {
         "mode": "offline_csp_input_and_kinematics",
@@ -162,6 +260,8 @@ def verify(aml, main):
         "position_channels": len(scene["io_map"]),
         "axes": len(spec["axes"]),
         "checked_axes": sorted({r["axis"] for r in records}),
+        "without_position_io": unbound,
+        "gripper": check_gripper(fixed, mj) if gripper else None,
         "checks": records,
         "unbound_discrete": report["unbound_discrete"],
     }
@@ -172,8 +272,16 @@ if __name__ == "__main__":
     parser.add_argument("aml", type=Path)
     parser.add_argument("main", type=Path)
     parser.add_argument("-o", type=Path, required=True)
+    parser.add_argument(
+        "--position-only", action="store_true", help="逐轴检查全部位置接口，单列无位置接口的关节"
+    )
+    parser.add_argument("--gripper", action="store_true", help="另行离线检查夹爪开合指令及到位反馈")
     args = parser.parse_args()
-    data = verify(args.aml.resolve(), args.main.resolve())
+    data = verify(
+        args.aml.resolve(), args.main.resolve(), position_only=args.position_only, gripper=args.gripper
+    )
     with args.o.open("x", encoding="utf8") as file:
         json.dump(data, file, ensure_ascii=False, indent=2, allow_nan=False)
     print(f"代码生成输入含 {data['axes']} 个轴，{len(data['checks'])} 项运动检查通过")
+    if data["gripper"]:
+        print("夹爪开合指令与仿真位置反馈核对通过")

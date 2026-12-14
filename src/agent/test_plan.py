@@ -43,7 +43,7 @@ def _keys(value, required, optional=()):
         raise TestPlanError("对象字段应为 %s，可选 %s；实际 %s" % (required, optional, value))
 
 
-def validate_test_plan(plan, spec):
+def validate_test_plan(plan, spec, *, gripper=None):
     _keys(plan, ("version", "task_id", "intent", "runtime", "sampling", "timeout_s",
                  "initial_inputs", "actions", "completion", "cleanup_inputs", "path_checks"))
     if plan["version"] != "1.0" or plan["task_id"] != spec["task_id"]:
@@ -63,6 +63,21 @@ def validate_test_plan(plan, spec):
     feedback = {a["io"]["fb"]: a.get("poswin", 1) for a in spec.get("axes", []) if a.get("io", {}).get("fb")}
     protected = {n for a in spec.get("axes", []) for n in a.get("io", {}).values()
                  if n in points and points[n]["dir"] == "input"}
+
+    from .gripper import spec_switches
+    switches = spec_switches(points) if gripper is None else set()
+    if gripper is not None:
+        for role in ("opened", "closed"):
+            channel = gripper["points"][role]
+            name = channel["name"]
+            point = points.get(name, {})
+            if (point.get("dir") != "input" or point.get("type") != "BOOL"
+                    or point.get("address") != channel["address"]):
+                raise TestPlanError("夹爪到位反馈与场景绑定不符")
+            switches.add(name)
+        if len(switches) != 2:
+            raise TestPlanError("夹爪开合反馈必须使用不同变量")
+    protected.update(switches)
 
     def value(name, val, write=False):
         point = points.get(name)
@@ -172,8 +187,11 @@ def validate_test_plan(plan, spec):
             raise TestPlanError("每条路径须有1~256个路点")
         for point in check["points"]:
             _keys(point, ("values", "tolerance", "states"))
-            values(point["values"])
-            if not feedback or set(point["values"]) != set(feedback):
+            if feedback or not switches:
+                values(point["values"])
+            elif point["values"] != {}:
+                raise TestPlanError("纯开关量任务的路点用 states 核对到位反馈，values 应为空对象")
+            if set(point["values"]) != set(feedback):
                 raise TestPlanError("路点必须使用全部轴的真实反馈信号，禁止用位置指令冒充")
             if not isinstance(point["tolerance"], dict) or set(point["tolerance"]) != set(feedback):
                 raise TestPlanError("路点 tolerance 应逐轴定义")
@@ -181,9 +199,15 @@ def validate_test_plan(plan, spec):
                 _number(tol, 0, feedback[name], "%s tolerance" % name)
             if not isinstance(point["states"], dict):
                 raise TestPlanError("states 应为对象")
+            if switches and not feedback and not switches.intersection(point["states"]):
+                raise TestPlanError("夹爪路点缺少实际到位反馈")
+            if len(switches) == 2 and all(point["states"].get(n) is True for n in switches):
+                raise TestPlanError("夹爪开合不能同时到位")
             for name, val in point["states"].items():
                 value(name, val)
-        if any(v is True for point in check["points"] for v in point["states"].values()) and "segments" not in check:
+        exempt = switches | ({"cycle_done", "cycle_busy"} if switches else set())
+        if "segments" not in check and any(
+                v is True and n not in exempt for point in check["points"] for n, v in point["states"].items()):
             raise TestPlanError("有工艺开启状态的路径必须提供 segments 线段检查")
         if "segments" in check:
             segments = check["segments"]

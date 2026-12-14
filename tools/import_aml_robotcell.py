@@ -35,6 +35,21 @@ def pose(xyz, angles):
     return matrix
 
 
+def joint_frame(frames, dae, target, transform_sid, kind, axis, absolute):
+    """Resolve the exact SID before interpreting a final COLLADA member selector."""
+    frame = frames.get((dae, target, transform_sid))
+    if frame is not None:
+        return frame[0], axis
+    sid, dot, member = transform_sid.rpartition(".")
+    if dot and ((kind == "hinge" and member == "ANGLE") or (kind == "slide" and member in ("X", "Y", "Z"))):
+        frame = frames.get((dae, target, sid))
+        if frame is None:
+            raise ValueError(f"关节变换引用无法定位 {target}/{transform_sid}")
+        # A translation member is expressed in the coordinate system before the transform.
+        return frame[0], (axis if kind == "hinge" else np.eye(3)["XYZ".index(member)])
+    return absolute, axis
+
+
 class Preview:
     def __init__(self, source, output, assembly_mounts=()):
         self.source, self.output = source.resolve(), output.resolve()
@@ -309,9 +324,9 @@ class Preview:
                             self.body_poses[body] = absolute
                             kind = "hinge" if motion.tag == "revolute" else "slide"
                             scale = 1 if kind == "hinge" else unit
-                            pivot = frames.get((dae, target, transform_sid), (absolute, ()))[0]
+                            pivot, drive_axis = joint_frame(frames, dae, target, transform_sid, kind, axis, absolute)
                             relative_pivot = np.linalg.solve(absolute, pivot)
-                            axis_local = relative_pivot[:3, :3] @ axis
+                            axis_local = relative_pivot[:3, :3] @ drive_axis
                             ET.SubElement(body, "joint", name=name, type=kind, axis=numbers(axis_local),
                                           pos=numbers(relative_pivot[:3, 3]),
                                           range=numbers([float(x)*scale for x in limit]), ref=numbers([initial*scale]))

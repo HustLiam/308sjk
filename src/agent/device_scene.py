@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -29,8 +30,18 @@ def fixed_scene_binding(aml, root):
                 model, errors = parse_aml(aml, position_channels=channels)
                 if errors or not channels:
                     raise ValueError("装配轴接口不可用：" + "、".join(errors))
-                doc = {**doc, "position_channels": channels,
-                       "unbound_discrete": [p["signal"] or p["name"] for p in model["io_points"] if p["type"]=="BOOL"],
+                gripper = None
+                profiles = ET.parse(aml).findall(".//InternalElement/AdditionalInformation/RobotCellGripper")
+                if profiles:
+                    from .gripper import resolve_gripper
+                    if len(profiles) != 1:
+                        raise ValueError("当前只支持一台试验夹爪")
+                    manifest = json.loads((path.parent/doc["joint_manifest"]).read_text(encoding="utf8"))
+                    gripper = resolve_gripper(aml,json.loads(profiles[0].text),manifest)
+                bound = {p["name"] for p in gripper["points"].values()} if gripper else set()
+                doc = {**doc, "position_channels": channels, "gripper":gripper,
+                       "unbound_discrete": [p["signal"] or p["name"] for p in model["io_points"]
+                                            if p["type"]=="BOOL" and p["name"] not in bound],
                        "reserved_bits": [p["address"] for p in model["io_points"] if p["type"]=="BOOL"]}
             matches.append((path, doc))
     if len(matches) > 1:
@@ -50,6 +61,8 @@ class FixedJointScene:
         if self.manifest["source_sha256"] != config["aml_sha256"]:
             raise ValueError("关节清单与 AML 内容不一致")
         self.channels = config.get("position_channels")
+        self.gripper = config.get("gripper")
+        self.use_gripper = False
         if config.get("robotcell_io"):
             if not self.channels or sha(self.model_path) != config["model_sha256"] or (
                     sha(self.root / config["joint_manifest"]) != config["manifest_sha256"]):
@@ -157,7 +170,10 @@ class FixedJointScene:
             raise ValueError("没有同一模型的已验收工程可供修订")
         if self.revision and data["joints"] != previous["joints"]:
             raise ValueError("定向修改必须保持上一版本的设备绑定")
-        self.select_ids(data["joints"])
+        if data.get("gripper") is not None:
+            self.select_gripper(data["gripper"], data["joints"])
+        else:
+            self.select_ids(data["joints"])
         transport = data["transport"]
         if transport is not None:
             if (not isinstance(transport, dict) or set(transport) != {"carrier", "payload"}
@@ -170,6 +186,8 @@ class FixedJointScene:
                 isinstance(reason, str) and reason.strip() for reason in refs.values()):
             raise ValueError("reference_only 须引用点名设备并注明只作参照的原因")
         selected_resources = {part for j in self.selected for part in j["resource"].split("/")[1:]}
+        if self.use_gripper:
+            selected_resources.add(self.gripper["device"])
         if transport:
             selected_resources.update(transport["payload"].split("/")[1:])
         if selected_resources & refs.keys():
@@ -241,6 +259,7 @@ class FixedJointScene:
                 isinstance(x, str) and x in self.joints for x in ids) or len(set(ids)) != len(ids):
             raise ValueError("设备选择必须引用1～24个不同的现有关节")
         self.selected = [self.joints[x] for x in ids]
+        self.use_gripper = False
         self.transport = None
         self.terminal_positions = []
         # Retain only the per-joint interface after preflight; the child owns
@@ -248,8 +267,25 @@ class FixedJointScene:
         self.model = None
         return self.device_model()
 
+    def select_gripper(self, component_id, axes=()):
+        """Select explicitly, so unrelated position tasks cannot move a finger."""
+        if not self.gripper or component_id != self.gripper["component_id"]:
+            raise ValueError("夹爪没有对应的仿真配置")
+        if not isinstance(axes, (list, tuple)):
+            raise ValueError("夹爪附带的轴必须是关节编号列表")
+        if axes:
+            self.select_ids(list(axes))
+        else:
+            self.selected, self.transport = [], None
+            self.terminal_positions, self.timing_requirements = [], []
+        self.timing_requirements = []
+        self.use_gripper = True
+        return self.device_model()
+
     def validate_plan(self, plan, spec):
-        from .test_plan import TestPlanError
+        from .test_plan import TestPlanError, validate_test_plan
+        if self.use_gripper:
+            validate_test_plan(plan, spec, gripper=self.gripper)
         for check in plan["path_checks"]:
             if any(c == {"signal": "cycle_done", "equals": True} for rule in check.get("holds", [])
                    for c in rule["all"]):
@@ -265,6 +301,11 @@ class FixedJointScene:
 
         ordered = [c for c in plan["path_checks"] if c.get("terminal") and len(c["points"]) > 1]
         main_paths = [check for check in ordered if all(has_motion(j, check) for j in self.selected)]
+        if self.use_gripper:
+            switches = [self.gripper["points"][r]["name"] for r in ("opened", "closed")]
+            main_paths = [c for c in main_paths if any(
+                any(p["states"].get(name) is True for name in switches) for p in c["points"]
+            )]
         if not main_paths:
             raise TestPlanError("一条 terminal:true 主路径须按序覆盖所有设备的实际位移和终态。"
                                 "合并顺序相关的阶段到同一条路径；不能仅在分散的单点检查中覆盖。")
@@ -315,6 +356,9 @@ class FixedJointScene:
                              limits={"vmax": j["max_speed"] * (counts[1]-counts[0])/1000}, defaults=None,
                              io={k:j[k] for k in ("fb","cmd")}))
         devices = [{"name": j["resource"]} for j in self.selected]
+        if self.use_gripper:
+            points.extend(dict(p) for p in self.gripper["points"].values())
+            devices.append({"name":self.gripper["device"]})
         if self.transport:
             devices.append({"name": self.transport["payload"] + "（由 " + self.transport["carrier"] + " 承载随动）"})
         return {"station": self.document["name"], "io_points": points, "kinematics": {"axes":axes}, "devices": devices}
@@ -337,6 +381,13 @@ class FixedJointScene:
         scene = {"backend":"fixed_joint_mjcf_v1", "scene_id":spec["task_id"],
                  "model_ref":self.identity, "joints":self.selected, "io_map":mapped,
                  "enable":{"signal":"run","bit":byte*8+bit}, "assets":[{"id":j["id"]} for j in self.selected]}
+        if self.use_gripper:
+            scene["gripper"] = self.gripper
+            scene["assets"].append({"id":self.gripper["component_id"]})
+            for role,p in self.gripper["points"].items():
+                mapped.append({"plc_var":p["name"],"dir":p["dir"],"type":"bool",
+                               "bind":{"asset":self.gripper["component_id"],"quantity":role},
+                               "modbus":{"plc_addr":p["address"],"plc_encoding":"bool"}})
         return {"scene":scene,"io_map":mapped}
 
     def build_artifacts(self, scene, _spec, folder):

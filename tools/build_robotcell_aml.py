@@ -23,7 +23,7 @@ def save(path, payload):
     )
 
 
-def build(main, schema, output, io_list=None, virtual_speed=4000):
+def build(main, schema, output, io_list=None, virtual_speed=4000, gripper_profile=None):
     """Stage under a temporary scene root to exercise the real binding lookup before publishing."""
     main = main.resolve()
     output = output.resolve()
@@ -36,14 +36,23 @@ def build(main, schema, output, io_list=None, virtual_speed=4000):
         assembly = write_assembly(main, schema, root / "assembly")
         folder = root / "scenes" / "robotcell"
         inputs = json.loads(io_list.read_text(encoding="utf-8-sig")) if io_list else None
-        report = publish(assembly, main, folder, simulate=True, robot_mode="axis", io_list=inputs)
+        grip = json.loads(gripper_profile.read_text(encoding="utf-8-sig")) if gripper_profile else None
+        report = publish(
+            assembly, main, folder, simulate=True, robot_mode="axis", io_list=inputs, gripper=grip
+        )
         aml = folder / assembly.name
         model, problems = parse_aml(aml)
         require(not problems, str(problems))
         axes = build_axes(model)
         require(axes, "没有可用于仿真的成对位置通道")
         save(folder / "device_model.json", model)
-        Preview(folder, folder).build()
+        # Release the parsed DAE trees and arrays before MuJoCo compiles the same meshes.
+        try:
+            Preview(folder, folder).build()
+        finally:
+            Preview.geometry.cache_clear()
+            Preview.color.cache_clear()
+            Preview.document.cache_clear()
         manifest = folder / "import_manifest.json"
         preview = json.loads(manifest.read_text(encoding="utf8"))
         mounts = preview["aml_attachment_links"]
@@ -81,6 +90,16 @@ def build(main, schema, output, io_list=None, virtual_speed=4000):
             require(
                 plant.feedback() == {axis["axis"]: fixed.selected[0]["initial"]}, "初始位置回读不一致"
             )
+        position_count = len(names)
+        if grip is not None:
+            device = fixed.select_gripper(grip["component_id"], list(fixed.joints))
+            items, pending = build_io_list(device)
+            require(not pending, str(pending))
+            selected = fixed.generate({"task_id": "verify_simulated_gripper", "io_list": items})["scene"]
+            require(len({p["address"] for p in items}) == len(items), "夹爪与其他变量地址冲突")
+            JointPlant(scene_model, selected["joints"], selected["gripper"])
+            names.update(p["name"] for p in fixed.gripper["points"].values())
+            save(folder / "gripper_binding.json", fixed.gripper)
         summary = {
             "mode": "simulation_only",
             "main_sha256": sha(main),
@@ -92,7 +111,8 @@ def build(main, schema, output, io_list=None, virtual_speed=4000):
             "links": len(mounts),
             "model_joints": scene_model.njnt,
             "axes": len(axes),
-            "position_signals": len(names),
+            "position_signals": position_count,
+            "gripper_signals": len(names) - position_count,
             "notes": report["notes"],
             "unbound_discrete": [p["name"] for p in report["points"] if p["name"] not in names],
         }
@@ -108,11 +128,14 @@ def main():
         "-o", "--output", type=Path, required=True, help="新目录，放在 scenes 下即可被 lx 自动发现"
     )
     cli.add_argument("--io-list", type=Path, help="复用已有逐轴仿真 io_list.json，省略时按设备类型生成")
+    cli.add_argument("--gripper-profile", type=Path, help="可选的单关节夹爪试验配置，仅用于仿真")
     cli.add_argument("--schema", type=Path, default=ROOT / "AML_RobotCell_en/CAEX_ClassModel_V2.15.xsd")
     cli.add_argument("--virtual-speed", type=float, default=4000, help="仿真关节速度上限，行程千分位/秒")
     args = cli.parse_args()
     try:
-        result = build(args.main, args.schema, args.output, args.io_list, args.virtual_speed)
+        result = build(
+            args.main, args.schema, args.output, args.io_list, args.virtual_speed, args.gripper_profile
+        )
     except (ValueError, OSError, KeyError, TypeError, RuntimeError) as exc:
         cli.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))

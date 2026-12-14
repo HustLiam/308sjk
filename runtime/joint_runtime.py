@@ -97,8 +97,47 @@ def load_model(reference, process=None, *, collision_only=False):
     return mujoco.MjModel.from_xml_path(str(path))
 
 
+class VirtualGripper:
+    """A single configured simulated joint with position switches, never a force measurement."""
+    def __init__(self, model, config):
+        self.config = config
+        joint = model.joint(config["joint"])
+        angular = joint.type[0] == mujoco.mjtJoint.mjJNT_HINGE
+        if (config.get("mode") != "simulation_only" or not joint.limited[0]
+                or joint.type[0] not in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE)
+                or config["unit"] != ("deg" if angular else "mm")):
+            raise ValueError("夹爪必须绑定有界的仿真关节且单位匹配")
+        self.address = int(joint.qposadr[0])
+        self.factor = math.pi/180 if angular else .001
+        self.goals = {role: config[role]*self.factor for role in ("open","close")}
+        self.tolerance = config["tolerance"] * self.factor
+        self.speed = config["speed_per_s"] * self.factor
+        lo,hi = joint.range
+        if (not all(lo <= v <= hi for v in self.goals.values())
+                or not 0 < 2*self.tolerance < abs(self.goals["open"]-self.goals["close"])
+                or not math.isfinite(self.speed) or self.speed <= 0):
+            raise ValueError("夹爪运动超过行程、开合窗口重叠或速度无效")
+
+    def switches(self, data):
+        q = data.qpos[self.address]
+        return {name:bool(abs(q-self.goals[role])<=self.tolerance)
+                for name,role in (("opened","open"),("closed","close"))}
+
+    def advance(self, data, commands, dt):
+        if (not isinstance(commands,dict) or set(commands) != {"open","close"}
+                or not all(type(v) is bool for v in commands.values())):
+            raise ValueError("夹爪需要两个布尔指令")
+        if commands["open"] and commands["close"]:
+            raise ValueError("夹爪开合指令冲突")
+        for role, active in commands.items():
+            if active:
+                err = self.goals[role] - data.qpos[self.address]
+                limit = self.speed * dt
+                data.qpos[self.address] += max(-limit, min(limit, err))
+
+
 class JointPlant:
-    def __init__(self, model, bindings):
+    def __init__(self, model, bindings, gripper=None):
         self.model, self.data = model, mujoco.MjData(model)
         self.axes = {}
         self.encoding = {}
@@ -121,6 +160,9 @@ class JointPlant:
             else:
                 self.encoding[b["id"]] = (lo, (hi-lo)/1000, 0, 1000)
             self.axes[b["id"]] = (int(model.jnt_qposadr[jid]), lo, hi, b["max_speed"])
+        self.gripper = VirtualGripper(model, gripper) if gripper else None
+        if self.gripper and any(a[0] == self.gripper.address for a in self.axes.values()):
+            raise ValueError("同一关节不可同时接位置和开合指令")
         mujoco.mj_forward(model, self.data)
 
     def feedback(self):
@@ -130,10 +172,14 @@ class JointPlant:
             result[name] = min(high, max(low, round((self.data.qpos[adr]-offset)/scale)))
         return result
 
-    def step(self, commands, enabled, dt):
+    def step(self, commands, enabled, dt, *, gripper_commands=None):
         if not math.isfinite(dt) or not 0 <= dt <= .1:
             raise ValueError("Invalid virtual servo step interval")
+        if gripper_commands is not None and self.gripper is None:
+            raise ValueError("未配置夹爪")
         if enabled:
+            if self.gripper:
+                self.gripper.advance(self.data, gripper_commands, dt)
             for name, (adr, lo, hi, speed) in self.axes.items():
                 offset, scale, low, high = self.encoding[name]
                 value = min(high, max(low, commands[name]))
@@ -241,12 +287,20 @@ def plc_loop(plant, scene, args, frame, clock):
     write = grouped(feedback)
     ready, previous = False, clock()
     bit = scene["enable"]["bit"]
+    bits = {}
+    if scene.get("gripper"):
+        for role, point in scene["gripper"]["points"].items():
+            byte, offset = map(int,point["address"][3:].split("."))
+            bits[role] = byte*8+offset
+        if len(set(bits.values())) != 4 or bit in bits.values():
+            raise ValueError("夹爪与使能地址冲突")
+    bit_span = (max([bit, *bits.values()])//16+1)*16
     try:
         if not client.connect():
             raise ConnectionError("OpenPLC Modbus connection failed")
         while frame is None or not frame.stopped.is_set():
             t = clock()
-            states = client.read_coils(address=0, count=(bit//16+1)*16, slave=1)
+            states = client.read_coils(address=0, count=bit_span, slave=1)
             if states.isError():
                 raise ConnectionError("读取设备使能失败")
             received = {}
@@ -257,7 +311,16 @@ def plc_loop(plant, scene, args, frame, clock):
                 for addr, value in zip(block, resp.registers, strict=True):
                     received[commands[addr]] = value if value < 32768 else value-65536
             elapsed = t-previous
-            plant.step(received, bool(states.bits[bit]), elapsed if process else min(.1, elapsed))
+            if bits:
+                grip = {role:bool(states.bits[bits[role]]) for role in ("open","close")}
+                plant.step(received, bool(states.bits[bit]), min(.1,elapsed), gripper_commands=grip)
+                measured = plant.gripper.switches(plant.data)
+                # Clear the previous switch first even if one scan covers the entire stroke.
+                for role, value in sorted(measured.items(), key=lambda item: item[1]):
+                    if client.write_coil(address=bits[role],value=value,slave=1).isError():
+                        raise ConnectionError("夹爪到位反馈写入失败")
+            else:
+                plant.step(received, bool(states.bits[bit]), elapsed if process else min(.1, elapsed))
             previous = t
             positions = plant.feedback()
             for block in write:
@@ -297,7 +360,7 @@ def online(args, clock=time.perf_counter):
             from process_plant import ProcessPlant
         plant = ProcessPlant(model, process)
     else:
-        plant = JointPlant(model, scene["joints"])
+        plant = JointPlant(model, scene["joints"], scene.get("gripper"))
     if not args.frame_output:
         plc_loop(plant, scene, args, None, clock)
         return

@@ -603,7 +603,7 @@ def _apply_addresses(rows, io_list):
 
 
 def publish(
-    aml, main, output, *, review=None, simulate=False, robot_mode="job", tags=None, io_list=None
+    aml, main, output, *, review=None, simulate=False, robot_mode="job", tags=None, io_list=None, gripper=None
 ):
     """Validate, write and read back in a staging directory before publishing all files."""
     from lxml import etree
@@ -621,6 +621,13 @@ def publish(
         _apply_addresses(rows, io_list)
     root = ET.parse(aml).getroot()
     _add_interfaces(root, rows)
+    if gripper is not None:
+        _require(simulate and gripper.get("mode") == "simulation_only", "试验夹爪仅允许用于隔离仿真")
+        owner = _index(root.findall("./InstanceHierarchy//InternalElement"), "ID")[gripper["component_id"]]
+        extra = ET.Element("AdditionalInformation")
+        ET.SubElement(extra,"RobotCellGripper").text = json.dumps(gripper,ensure_ascii=False,
+                                                               allow_nan=False,sort_keys=True)
+        owner.insert(0,extra)
     output = output.resolve()
     _require(not output.exists(), f"输出目录已存在 {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
