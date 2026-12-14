@@ -89,6 +89,8 @@ def _axes(checks, devices, scenes, ids, drivers, model, data, remap, proposals=(
             if role == 'rail':
                 label = '导轨' if len(chain) == 1 else f'导轨 {number}'
             j, test = joints[key], requested[key]
+            if row and row.get('display_name'):
+                label = row['display_name']
             axes.append(dict(device=device, role=role, joint=key[1], label=label, check=test['id'],
                              authored=bool(row), child=j['child'], parent=j['parent'],
                              kind=j['kind'], unit=j['unit'], q=j['q_init'], limits=j['limits'],
@@ -107,6 +109,22 @@ def _parts(design, scenes, ids, remap):
             continue
         drivers = {j['child'] for j in plan} | {j['parent'] for j in plan}
         assigned = {part: j['id'] for j in plan for part in j.get('followers', [])}
+        # A's occurrence owns the link. The visible mesh lives in an instanced
+        # part_root in another DAE and has a different MuJoCo body ID.
+        if design.get('format') == 'robotcell.step_baseline/1':
+            owners = {j['child']: j['id'] for j in plan}
+            for key, row in nodes.items():
+                if not row['meshes'] or row['parent'] is None:
+                    continue
+                link = nodes[row['parent']]
+                cursor = link
+                while cursor and cursor['source_id'] not in owners:
+                    cursor = nodes.get(cursor['parent'])
+                part = link['source_id']
+                result.append(dict(device=device, id=part, name=link['name'] or part,
+                                   body=remap[ids[device, key]], owner=owners[cursor['source_id']] if cursor else None,
+                                   editable=part not in drivers))
+            continue
         for key, row in nodes.items():
             part = row['source_id']
             if not part or key == '0' or row['source_file'] != nodes['0']['source_file']:
@@ -124,7 +142,7 @@ def reviewable(variant):
                 and not variant.get('missingRobotAxes'))
 
 
-def build_motion_preview(sheet, source, root, *, drafts=None):
+def build_motion_preview(sheet, source, root, *, drafts=None, progress=None):
     """Stage and re-import up to eight alternatives. Checks are never approvals."""
     import mujoco
 
@@ -163,6 +181,8 @@ def build_motion_preview(sheet, source, root, *, drafts=None):
                 mujoco.mj_kinematics(model, data)
                 keys = _body_keys(scenes, ids, data)
                 if base_keys is None:
+                    if progress and design.get('format') == 'robotcell.step_baseline/1':
+                        progress('正在读取几何实例并生成三维预览…')
                     preview['meshes'] = preview_meshes(written, scenes, ids, data)
                     base_keys = keys
                 if keys.keys() == base_keys.keys():
@@ -180,15 +200,25 @@ def build_motion_preview(sheet, source, root, *, drafts=None):
                 variant['missingMotion'] = any(visible.isdisjoint(a['moving']) for a in variant['axes'])
                 # Populate the proposed motion first so a failing alternative
                 # can be watched and compared without allowing its export.
+                if progress and design.get('format') == 'robotcell.step_baseline/1':
+                    progress(f"正在用 MuJoCo 复验 {len(design['checks'])} 项运动、随动和复位，并与 STEP 初态逐件比对…")
                 report = verify_motion(folder)
                 variant.update(passed=report['passed'], checks=len(report['results']))
+                if design.get('format') == 'robotcell.step_baseline/1':
+                    from .step_baseline import verify_baseline
+                    poses = verify_baseline(folder, design)
+                    variant['baseline'] = {k: v for k, v in poses.items() if k != 'errors'}
                 if drafts is not None and reviewable(variant):
                     output = Path(drafts) / str(len(preview['variants']))
+                    if 'baseline' in variant:
+                        write_json(output / 'step_pose.json', poses)
+                        write_json(output / 'verified_motion.json', report)
                     for dae in (folder / 'dae_lib').rglob('*.motion_*.dae'):
                         target = output / dae.relative_to(folder)
                         target.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(dae, target)
         except (KeyError, TypeError, ValueError) as error:
+            variant['passed'] = False
             variant['error'] = str(error)
     resources.verify()
     return preview

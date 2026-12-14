@@ -307,7 +307,7 @@ def _complete_checks(source, root, single):
 
 def stage_input(folder: Path, *, path: str = '', example: str = '', joint_path: str = ''):
     """Return an editable A index and the private resource directory containing dae_lib."""
-    require(example in ('', 'static', 'rail') and (not example or not path and not joint_path),
+    require(example in ('', 'static', 'rail', 'st010') and (not example or not path and not joint_path),
             '请选择内置示例或指定自己的设备文件。')
     root = Path(folder) / 'input'
     root.mkdir(parents=True)
@@ -315,4 +315,7 @@ def stage_input(folder: Path, *, path: str = '', example: str = '', joint_path: 
         return _demo(root), root
     if example == 'rail':
         return _rail(root), root
+    if example == 'st010':
+        from .st010_motion import SAMPLE
+        path = SAMPLE
     return _file_input(root, path, joint_path), root

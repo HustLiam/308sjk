@@ -104,6 +104,10 @@ def _explain(source, preview):
     details = source['source']
     if details.get('motion_proposal'):
         preview['proposal'] = details['motion_proposal']
+    if details.get('motion_proposal', {}).get('kind') == 'st010_1a':
+        for variant in preview['variants']:
+            for axis in variant['axes']:
+                axis['basis'] = '按同源公开 DAE 匹配，沿用 A 的装配初态。试动仅验证运动关系。'
     if details.get('kind') == 'step_motion':
         from .step_topology import _same_axis
         groups = details['groups']
@@ -135,7 +139,7 @@ def _explain(source, preview):
 
 
 def _edit(source, root, edit, workbench, data):
-    from .handoff_feedback import _observe, propose_missing
+    from .handoff_feedback import _fixed_overrides, _observe, _part_owner, propose_missing
     from .handoff_step import add_tip, complete_motion, omit_tip, propose_axis
 
     require(isinstance(edit, dict), '无效的修订请求。')
@@ -169,6 +173,11 @@ def _edit(source, root, edit, workbench, data):
                and node['source_file'] == scene['0']['source_file']]
     require(len(matches) == 1, '零件不存在或无法唯一定位。')
     owner = next((r['id'] for r in rows if part in r.get('followers', [])), '')
+    if design.get('format') == 'robotcell.step_baseline/1':
+        require(any(r.get('device') == key and r['link'] == part and r['kind'] == 'part'
+                    for r in design['instances']), '仅可调整本设备内的零件实例。')
+        owner = _part_owner(rows, scene, matches[0])
+        _fixed_overrides(rows, rows[0], [part] if target else [], [] if target else [part])
     require(owner != target, '该零件已经属于选定位置。')
     for row in rows:
         if part in row.get('followers', []):
@@ -183,16 +192,25 @@ def _edit(source, root, edit, workbench, data):
     return design, summary
 
 
+def _progress(folder, record, message):
+    if record.get('phase') == 'busy':
+        record['message'] = message
+        write_json(folder / 'state.json', record)
+
+
 def _write_version(folder, record, source, root, feedback, summary, *, focus=None, notice=''):
     revision = record['revision'] + 1
     target = folder / str(revision)
+    if source.get('format') == 'robotcell.step_baseline/1' and source.get('joints'):
+        _progress(folder, record, f"正在向 {len(source['devices'])} 台设备的装配中写入 {len(source['joints'])} 个运动副，并回读 DAE…")
     sheet = prepare_review(source, root, feedback=feedback)
     with TemporaryDirectory(dir=folder, prefix='.preview-') as tmp:
         stage = Path(tmp) / 'review'
         stage.mkdir()
         write_json(stage / 'index.json', source)
         write_json(stage / 'review.json', sheet)
-        preview = build_motion_preview(sheet, source, root, drafts=stage/'drafts')
+        preview = build_motion_preview(sheet, source, root, drafts=stage/'drafts',
+                                       progress=lambda message: _progress(folder, record, message))
         variants = preview['variants']
         allowed = [i for i, v in enumerate(variants, 1) if reviewable(v)]
         static = 'parts' in preview
@@ -210,9 +228,18 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
         message = '当前方案未通过运动检查，请根据预览继续修正。'
     else:
         message = '已重新读取运动学 DAE 并验证随动，请预览后确认。'
-        for i, path in enumerate(sorted((target/'drafts'/str(allowed[0])).rglob('*.dae')), 1):
-            _expose(record, version, folder, path, '运动学 DAE 草案 · '+path.name,
-                    f'draft-v{revision}-{i}.dae')
+        draft = target/'drafts'/str(allowed[0])
+        if (draft/'step_pose.json').is_file():
+            result = variants[allowed[0]-1]
+            message = (f"已核对 {result['baseline']['parts']} 个几何实例的初始位姿，"
+                       f"{result['checks']} 项试动与复位通过。确认整体运动后可下载完整 DAE 包。")
+            _expose(record, version, folder, target/'review.html', '离线运动演示', 'motion-preview.html')
+            _expose(record, version, folder, draft/'step_pose.json', '初态复核', 'step_pose.json')
+            _expose(record, version, folder, draft/'verified_motion.json', '运动复核', 'verified_motion.json')
+        else:
+            for i, path in enumerate(sorted(draft.rglob('*.dae')), 1):
+                _expose(record, version, folder, path, '运动学 DAE 草案 · '+path.name,
+                        f'draft-v{revision}-{i}.dae')
     if len(source['devices']) == 1:
         from urllib.parse import unquote
         orig = confined(root, unquote(read_json(folder/'input-index.json')['devices'][0]['uri'].split('#')[0]))
@@ -235,6 +262,7 @@ def _feedback(source, root, text, workbench, data):
 
 def _start(workbench, folder, record, data):
     from .handoff_input import stage_input
+    from .st010_motion import matches, propose
 
     example, path = data.get('example') or '', data.get('path') or ''
     if example == 'arm' or (not example and Path(path).suffix.lower() in ('.step', '.stp')):
@@ -260,18 +288,25 @@ def _start(workbench, folder, record, data):
     elif source.get('joints'):
         summary = '根据静态模型和运动资料补写关节'
     notice = ''
+    if matches(source):
+        _progress(folder, record, '已读取 ST010 静态装配，正在核对同源 AML 的安装关系和 DAE 的关节参数…')
+        try:
+            source = propose(source)
+            summary = 'ST010 · 6 台设备 · 17 个运动副 · 2 处固定安装'
+        except (OSError, ValueError) as exc:
+            notice = f'同源运动资料未通过核对，保留静态装配。{exc}'
     # A known, independently matched wrist can be demonstrated even when the
     # STEP has no output body. Keep the original five-axis input and never
     # turn a proposed marker into a confirmed tool or a new CAD component.
     if source['source'].get('kind') == 'step_motion' and source['source'].get('tip') and not text:
         from .handoff_step import complete_motion
         source, summary = complete_motion(source)
-    if text:
+    if text and not notice:
         try:
             source, summary = _feedback(_select(source), root, text, workbench, data)
         except ValueError as error:
             notice = str(error)
-            summary = '保留原始输入，需求尚未应用'
+            summary = '保留现有方案，需求尚未应用'
     _write_version(folder, record, source, root, text, summary, notice=notice)
 
 

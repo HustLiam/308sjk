@@ -29,7 +29,7 @@ class DaeAuthoring {
         if (token === this.generation) this.lock(false);
       }
     };
-    for (const example of ['static','arm','rail']) $(example).onclick = () => this.begin({example});
+    for (const example of ['static','arm','rail','st010']) $(example).onclick = () => this.begin({example});
     $('form').onsubmit = event => {
       event.preventDefault();
       this.begin({
@@ -158,7 +158,7 @@ class DaeAuthoring {
   }
 
   name(inputs) {
-    return {rail:'ST010 机械臂', static:'静态转盘', arm:'机械臂1 · STEP（Y 向上）'}[inputs.example] ||
+    return {st010:'ST010 · A 的完整工位', rail:'ST010 导轨练习', static:'静态转盘', arm:'机械臂1 · STEP（Y 向上）'}[inputs.example] ||
       inputs.path?.split(/[\\/]/).pop() || '运动学 DAE';
   }
 
@@ -179,7 +179,7 @@ class DaeAuthoring {
 
   lock(busy) {
     this.busy = busy;
-    for (const name of ['agent','start','reset','intake','resume','static','arm','rail','versions','compare','edit-open','revise','joints-select','import'])
+    for (const name of ['agent','start','reset','intake','resume','static','arm','rail','st010','versions','compare','edit-open','revise','joints-select','import'])
       this.$(name).disabled = busy;
     this.$('stage').inert = busy;
     this.dialog.classList.toggle('is-working', busy);

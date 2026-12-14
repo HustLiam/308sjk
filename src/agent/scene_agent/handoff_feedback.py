@@ -107,6 +107,10 @@ def _target(source, scenes, text, device, joint):
                         and (end or (ids[d] != 'rail' and key in checked))):
                     matches.append(key)
         if matches:
+            if device is None:
+                # Explicit J numbers select the robot, not the ordinal of a
+                # cabinet door or an auxiliary pin in a different device.
+                matches = [k for k in matches if ids[k[0]] == 'robot'] or matches
             local = [key for key in matches if key[0] == device]
             require(len(local or matches) == 1, '有多个同名轴，请先选中要调整的设备。')
             device, joint = (local or matches)[0]
@@ -311,6 +315,31 @@ def _new_joint(key, params, relations, nodes):
                 unit='deg' if params['kind'] == 'revolute' else 'mm',
                 limits=[initial - span, initial + span], q_init=initial, zero=0,
                 origin_m=local[:3, 3].tolist())
+
+
+def _part_owner(rows, nodes, node):
+    """Resolve an override first, otherwise follow the original assembly ancestry."""
+    part = node['source_id']
+    for row in rows:
+        if part in row.get('fixed_parts', []):
+            return ''
+        if part in row.get('followers', []):
+            return row['id']
+    while node:
+        for row in rows:
+            if row['child'] == node['source_id']:
+                return row['id']
+        node = nodes.get(node['parent'])
+    return ''
+
+
+def _fixed_overrides(rows, active, follow, fix):
+    touched = set(follow) | set(fix)
+    for row in rows:
+        if 'fixed_parts' in row:
+            row['fixed_parts'] = [k for k in row['fixed_parts'] if k not in touched]
+    if fix:
+        active.setdefault('fixed_parts', []).extend(sorted(set(fix)))
 
 
 def _observe(design, device, targets, summary):
@@ -576,6 +605,11 @@ def revise_source(source, root: Path, feedback: str, *, device=None, joint=None,
             relations.setdefault('follow', []).append(before['child'])
             follow = relations['follow']
         row['followers'] = list(dict.fromkeys([*followers, *follow]))
+        if design.get('format') == 'robotcell.step_baseline/1' and (follow or fix):
+            leaves = {r['link'] for r in design['instances']
+                      if r.get('device') == row['device'] and r['kind'] == 'part'}
+            require(set(follow).union(fix) <= leaves, '请从设备中选择具体零件，不能整体改挂装配分组。')
+            _fixed_overrides([r for r in design['joints'] if r['device'] == row['device']], row, follow, fix)
         if 'parent' in relations and row['parent'] != before['parent']:
             _reparent(row, before['parent'], row['parent'], nodes, params)
     unit = row['unit']

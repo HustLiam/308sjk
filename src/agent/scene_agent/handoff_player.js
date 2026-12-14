@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 const data=JSON.parse($('payload').textContent), {variants,meshes,totalVariants}=data.preview;
 const device=id=>data.devices.find(d=>d.id===id);
+const defaultLead=$('lead').textContent;
 const ready=v=>v.passed && v.axes.length>0 && !v.missingMotion && !v.missingRobotAxes;
 const mode=document.body.dataset.workbench, embedded=!!mode&&window.parent!==window;
 const activeReview=embedded&&mode!=='history', cad=data.preview.cad;
@@ -9,12 +10,19 @@ const sec=4;
 let viewer, variant, deviceId, axes=[], solo=null, current=null, elapsed=0, delta=0;
 let playing=false, lastFrame, pending=false, full=false, usable=false;
 const clipCount=()=>solo===null?axes.length:1;
-const isArm=a=>a.role==='robot' && (axes.length===6||cad?.reference) && axes.every(x=>x.kind==='revolute');
+const axesFor=id=>variant.axes.filter(a=>a.device===id);
+const roleNames={robot:'机械臂',rail:'导轨',controller:'控制柜',gripper:'夹爪',clamp:'夹具'};
+function isArm(a) {
+  if(a.role!=='robot') return false;
+  const chain=axesFor(a.device);
+  return (chain.length===6||cad?.reference) && chain.every(x=>x.kind==='revolute');
+}
 function action(a) {
   if (isArm(a)) {
     const names={J1:'底座回转',J2:'大臂俯仰',J3:'肘部转动',J4:'小臂旋转',J5:'手腕摆动',J6:'末端旋转'};
     if(names[a.label]) return names[a.label];
   }
+  if(a.role==='gripper'||a.role==='clamp') return a.kind==='prismatic'?'平移':'旋转';
   return a.kind==='prismatic'?'直线移动':'旋转';
 }
 function explain(a) {
@@ -24,13 +32,15 @@ function explain(a) {
   const attached=(variant.meshes||meshes).filter(m=>follow.has(m.body)&&!active.has(m.body));
   const tool=attached.some(m=>device(m.device)?.role==='gripper');
   if(a.role==='rail') return '看滑台移动时，安装在上面的设备是否一起平移。';
+  if(a.role==='gripper') return '观察橙色零件相对夹爪本体的运动。这里逐轴演示，尚未验证夹持效果。';
+  if(a.role==='clamp') return '观察夹具的活动件是否沿预期方向运动，固定座应保持原位。';
   if(isArm(a)) {
-    if(a.label==='J1') return '底座下半部应固定。观察上方整条手臂'+(tool?'和夹具':'')+'是否一起转动。';
+    if(a.label==='J1') return '底座下半部应固定。观察上方整条手臂'+(tool?'和夹爪':'')+'是否一起转动。';
     if(a.label==='J2') return '看大臂抬起或落下时，肘部和手腕有没有跟上。';
     if(a.label==='J3') return '看小臂是否绕肘部运动，大臂应保持原位。';
     if(a.label==='J4') return '看小臂绕自身轴线转动时，手腕是否一起转。';
     if(a.label==='J5') return '看手腕能否带动末端摆动，小臂应保持原位。';
-    if(a.label==='J6') return tool?'看夹具是否随法兰一起旋转，手腕位置应保持不变。':'看末端法兰是否绕自身轴线旋转。';
+    if(a.label==='J6') return tool?'看夹爪是否随法兰一起旋转，手腕位置应保持不变。':'看末端法兰是否绕自身轴线旋转。';
   }
   return attached.length?'看连接在关节上的部件是否同步运动。':'看轴心位置和运动方向是否符合预期。';
 }
@@ -75,12 +85,23 @@ function paint(now) {
   const i=Math.min(clipCount()-1,Math.floor(elapsed/sec)), index=solo??i;
   const a=axes[index];
   if(a!==current) {
+    if(deviceId===null && a.device!==current?.device) {
+      // Follow the active device through the station tour unless the user
+      // selected the fixed, full-station view. No camera jump between its axes.
+      if(!full) {
+        try {focus(a.device);} catch(error) {fail(error.message);return;}
+      }
+      for(const item of $('groups').children) {
+        item.setAttribute('aria-current',String(item.dataset.device===a.device));
+      }
+    }
     current=a;
     $('axis').textContent=a.label;
     $('label').textContent=action(a);
     $('hint').textContent=explain(a);
     describe(a);
-    $('phase').textContent=solo===null && axes.length>1?'连续演示　'+(i+1)+' / '+axes.length:'单轴循环';
+    $('phase').textContent=solo===null && axes.length>1?
+      (deviceId===null?'全工位':'连续演示')+'　'+(i+1)+' / '+axes.length:'单轴循环';
     Array.from($('clips').children).forEach((b,n)=>b.setAttribute('aria-current',String(n===index+1)));
   }
   const t=elapsed/sec-i, progress=Math.max(0,Math.min(1,(Math.min(t,1-t)-.04)/.36));
@@ -100,25 +121,36 @@ function clip(index) {
   Array.from($('clips').children).forEach((b,n)=>b.setAttribute('aria-pressed',String(n===(index===null?0:index+1))));
   start(true);
 }
-function focus() {
-  viewer.focus(variant.meshes||meshes,axes,full);
+function focus(id=current?.device??axes[0].device) {
+  viewer.focus(variant.meshes||meshes,axesFor(id),full);
   $('wide').setAttribute('aria-pressed',String(full));
+  $('viewLabel').textContent=full?'聚焦设备':'整站全景';
 }
 function group(id) {
   deviceId=id; full=false; current=null;
   const ids=[...new Set(variant.axes.map(a=>a.device))];
   const alt=data.alternatives[0];
   const scoped=data.alternatives.length===1 && ids.includes(alt.device);
-  axes=variant.axes.filter(a=>a.device===id);
+  const tour=id===null;
+  axes=tour?variant.axes:axesFor(id);
   $('groups').replaceChildren(...ids.map(key=>{
-    const d=device(key), count=variant.axes.filter(a=>a.device===key).length;
-    const name=ids.filter(k=>device(k).role===d.role).length>1?d.name:
-      d.role==='robot'?'机械臂':d.role==='rail'?'导轨':d.name;
-    let tag=d.role==='robot'?' · '+count+' 轴':'';
+    const d=device(key), count=axesFor(key).length;
+    const name=ids.filter(k=>device(k).role===d.role).length>1?d.name:roleNames[d.role]||d.name;
+    let tag=count>1?' · '+count+(d.role==='robot'?' 轴':' 段'):'';
     if(scoped&&alt.device===key) tag+=' · '+alt.labels[variant.choices[alt.index]-1];
-    return button(name+tag,()=>showDevice(key),id===key);
+    const tab=button(name+tag,()=>showDevice(key),id===key);
+    tab.title=d.name;
+    tab.dataset.device=key;
+    return tab;
   }));
-  $('title').textContent=axes[0].role==='robot'?'确认机械臂运动':'确认设备运动';
+  $('title').textContent=tour?'全工位连播':'确认'+(roleNames[axes[0].role]||'设备')+'运动';
+  $('viewLabel').hidden=data.devices.length<2;
+  $('lead').textContent=defaultLead;
+  if(ids.length>1) {
+    $('groups').append(button('全工位连播',()=>showDevice(null),tour));
+    $('lead').textContent=data.devices.length+' 台设备 · '+variant.axes.length+' 段演示。'+
+      (tour?'可在自动聚焦和整站全景间切换。':'选择设备单独查看，或连播整个工位。');
+  }
   if(cad) {
     $('title').textContent='检测到 '+cad.count+' 个零件 · '+(cad.reference?'推测有 '+cad.lines+' 个转动副':cad.lines+' 组候选轴线');
     $('lead').textContent=cad.reference&&cad.simulated?'J2 有两种零件归属。J6 缺少独立末端，暂用仿真指针演示。':
@@ -127,19 +159,20 @@ function group(id) {
   }
   $('groups').hidden=ids.length<2;
   $('clips').replaceChildren(button('全部连播',()=>clip(null)));
-  axes.forEach((a,i)=>{
+  if(!tour) axes.forEach((a,i)=>{
     const b=button(action(a),()=>clip(i)), name=document.createElement('b');
     name.textContent=a.label; b.prepend(name);
     b.title='循环播放 '+a.label+' '+action(a);
     $('clips').append(b);
   });
-  $('clips').hidden=axes.length<2;
+  $('clips').hidden=tour||axes.length<2;
   $('variants').hidden=variants.length<2 || (scoped && alt.device!==id);
   $('variants').replaceChildren('动作对比',...variants.map((v,i)=>{
     const label=data.alternatives.length===1?alt.labels[v.choices[alt.index]-1]:'方案 '+(i+1);
     return button(label,()=>show(v),v===variant);
   }));
-  focus();
+  if(!tour) focus();
+  else $('wide').setAttribute('aria-pressed','false');
   usable=true;
   startFocus=null;
   // A revision can pick the device to review, never lock its animation to
@@ -197,7 +230,8 @@ function show(v) {
     return;
   }
   if(startFocus?.device) deviceId=startFocus.device;
-  showDevice(v.axes.some(a=>a.device===deviceId)?deviceId:v.axes[0].device);
+  const tour=deviceId===null&&v.axes.some(a=>a.device!==v.axes[0].device);
+  showDevice(tour||v.axes.some(a=>a.device===deviceId)?deviceId:v.axes[0].device);
 }
 function revise(feedback,edit,forceAgent=false) {
   if(!activeReview) return;

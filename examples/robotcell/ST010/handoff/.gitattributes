@@ -1,0 +1,4 @@
+ST010_AB.zip filter=lfs diff=lfs merge=lfs -text
+ST010_ABC.zip filter=lfs diff=lfs merge=lfs -text
+# Keep the unified diff's blank context lines and LF exactly as tested.
+tools/*.patch -text whitespace=-blank-at-eol

@@ -274,6 +274,16 @@ def write_device_motion(source: Path, target: Path, joints: list[dict]) -> Path:
     if reserved.intersection(ids):
         raise _error('设备已占用运动学模型 ID')
     base, by_parent, owners = _motion_tree(joints, nodes, set(ids) | reserved, meter)
+    # A STEP occurrence can start below a moving link. Removing it from the
+    # follower list alone would leave it on that link in the original tree.
+    for row in joints:
+        fixed = row.get('fixed_parts', [])
+        if not isinstance(fixed, list):
+            raise _error('固定件应为本设备节点的列表')
+        for part in fixed:
+            if not isinstance(part, str) or part not in nodes or part == base or part in owners:
+                raise _error(f'固定件不存在或已被占用：{part}')
+            owners[part] = base
     _reparent(nodes, edges, world, owners, meter)
     _write_kinematics(root, scene, nodes, base, by_parent)
     target.parent.mkdir(parents=True, exist_ok=True)

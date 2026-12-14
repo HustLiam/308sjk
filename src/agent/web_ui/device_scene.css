@@ -289,7 +289,7 @@ body:has(#workflow-panel-3:not([hidden]))>header h1{font-size:22px;margin:0}
 #ds-dae-setup{padding:24px}
 #ds-dae .dae-lead{font-size:21px;color:var(--ink);font-weight:650;margin-bottom:6px}
 #ds-dae-setup p{font-size:13px;line-height:1.65}
-#ds-dae .dae-examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 22px}
+#ds-dae .dae-examples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 22px}
 #ds-dae .dae-examples button{display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:15px 12px;text-align:left;background:#f4faf9;white-space:normal;border-color:#cfdfde}
 #ds-dae .dae-examples button:hover{border-color:var(--teal);background:#eaf6f4}
 #ds-dae .dae-examples svg{width:36px;height:36px;flex-shrink:0;stroke:var(--teal);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
