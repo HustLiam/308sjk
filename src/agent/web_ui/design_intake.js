@@ -18,7 +18,8 @@ class DesignIntake {
     this.dialog = dialog;
     this.request = request;
     this.handoff = handoff;
-    this.field = id => dialog.querySelector('#ds-design-intake-' + id);
+    this.motionOnly = dialog.id === 'ds-motion-intake';
+    this.field = id => dialog.querySelector('#' + dialog.id + '-' + id);
     this.form = this.field('form');
     this.groups = [...this.form.querySelectorAll('[data-design-role]')];
     this.paths = this.form.querySelector('#ds-intake-geometry-paths');
@@ -33,18 +34,32 @@ class DesignIntake {
       group.querySelector('.design-intake-default').before(list);
       for (const input of group.querySelectorAll('[data-design-file]')) {
         input.onchange = () => {
-          for (const file of input.files) files.set(file.webkitRelativePath || file.name, file);
+          let skipped = 0;
+          for (const file of input.files) {
+            const name = file.webkitRelativePath || file.name;
+            if (this.motionOnly) {
+              const model = group.dataset.designRole === 'geometry';
+              if (model ? !(/\.dae$/i.test(name) || isAssemblyIndex(name)) : !/\.json$/i.test(name)) {
+                skipped++;
+                continue;
+              }
+              if (!model) files.clear();
+            }
+            files.set(name, file);
+          }
           input.value = '';
           this.renderSelectionFiles(list, files, input);
           this.selectionChanged();
+          if (skipped) this.showError('已略过 ' + skipped + ' 份格式不匹配的文件。模型请选择静态 DAE 或装配目录，关节表请选择 JSON。');
         };
       }
     }
     this.form.onsubmit = event => {event.preventDefault(); void this.submit();};
-    this.paths.oninput = this.processText.oninput = () => this.selectionChanged();
+    if (!this.motionOnly) this.paths.oninput = this.processText.oninput = () => this.selectionChanged();
     this.field('close').onclick = () => dialog.close();
     dialog.addEventListener('close', () => {
       this.restoreToken = null;
+      if (this.motionOnly) return;
       const url = new URL(window.location.href);
       url.searchParams.delete('intake');
       url.searchParams.delete('intake_batch');
@@ -73,6 +88,7 @@ class DesignIntake {
     const batch = await request(DESIGN_REGISTER_URL, {items:[item], request:''});
     const query = new URLSearchParams({batch:batch.id, index:0});
     const result = await request(DESIGN_UPLOAD_URL + '?' + query, file, 'application/octet-stream');
+    if (result.handoff?.joints?.length) throw Error('这份关节表用于 STEP 预览。请改用静态 DAE 的关节表，也可留空自动分析。');
     return result.items[0].path;
   }
 
@@ -113,8 +129,8 @@ class DesignIntake {
 
   selection() {
     const entries = [];
-    const request = this.processText.value.trim();
-    const paths = this.selectedPaths();
+    const request = this.motionOnly ? '' : this.processText.value.trim();
+    const paths = this.motionOnly ? [] : this.selectedPaths();
     for (const group of this.groups) {
       const role = group.dataset.designRole;
       const before = entries.length;
@@ -127,7 +143,8 @@ class DesignIntake {
       const count = entries.length - before;
       const hasText = role === 'process' && !!request;
       group.dataset.selected = String(count > 0 || hasText);
-      group.querySelector('[data-design-status]').textContent = [count ? `${count} 项` : '', hasText ? '已填文字' : ''].filter(Boolean).join(' · ') || '选填';
+      const empty = this.motionOnly && role === 'geometry' ? '必填' : '选填';
+      group.querySelector('[data-design-status]').textContent = [count ? `${count} 项` : '', hasText ? '已填文字' : ''].filter(Boolean).join(' · ') || empty;
     }
     return {entries, request};
   }
@@ -135,16 +152,16 @@ class DesignIntake {
   updateSelection() {
     const {entries, request} = this.selection();
     const button = this.field('submit');
-    button.disabled = !!this.busy || (!entries.length && !request) || this.batch?.status === 'saved';
+    const missing = this.motionOnly ? !entries.some(item=>item.role==='geometry') : !entries.length && !request;
+    button.disabled = !!this.busy || missing || this.batch?.status === 'saved';
     button.textContent = this.busy ? '正在检查与上传' : this.batch?.status === 'saved' ? '资料已登记' : '检查并登记资料';
     const selected = (entries.length ? `${entries.length} 项文件` : '') + (request ? `${entries.length ? ' · ' : ''}已填工艺文字` : '');
     this.field('selection').textContent = this.batch?.status === 'saved'
       ? `本批已登记 ${this.batch.items.length} 项文件${this.batch.request ? '和工艺文字' : ''}`
-      : selected || '选择任一类文件或填写工艺需求';
+      : selected || (this.motionOnly ? '请选择静态 DAE 或装配目录' : '选择任一类文件或填写工艺需求');
   }
 
-  async open(batchId, preferMotion = false) {
-    this.preferMotion = preferMotion;
+  async open(batchId) {
     if (!this.dialog.open) this.dialog.showModal();
     if (this.batch?.status === 'saved') this.renderBatch(this.batch);
     if (!batchId || batchId === this.batch?.id) return;
@@ -162,6 +179,7 @@ class DesignIntake {
   }
 
   setBatchQuery(batchId) {
+    if (this.motionOnly) return;
     const url = new URL(window.location.href);
     if (batchId) url.searchParams.set('intake_batch', batchId);
     else url.searchParams.delete('intake_batch');
@@ -178,6 +196,7 @@ class DesignIntake {
   async submit() {
     if (this.busy) return;
     const {entries, request} = this.selection();
+    if (this.motionOnly && !entries.some(item=>item.role==='geometry')) return;
     if (!entries.length && !request) return;
     this.busy = this.field('fields').disabled = true;
     this.showError();
@@ -228,7 +247,7 @@ class DesignIntake {
         : mesh ? `已登记${stl ? ' STL' : '网格'}几何参考。使用前需确认单位、坐标系及分件关系。`
           : `${count ? '已登记关联资料。' : ''}缺少可带入的设备模型。后续可依据图纸和已有资料提出几何草案。`,
       kinematics: sourceDae && !handoff.aml?.length
-        ? '用“运动学 DAE”查看动画或按文字调整随动关系，确认后可下载新版 DAE。'
+        ? '分件静态 DAE 可用“运动学 DAE”补全关节和随动关系。已有运动学的 DAE 请走 DAE 装配。'
         : handoff.joints?.length
         ? '可读取结构化关节资料。DAE 审查时通过动画验证运动关系。'
         : `${count ? '现有资料仅供参考，关节字段仍待提取。' : '缺少独立关节资料。'}${sourceDae
@@ -256,12 +275,16 @@ class DesignIntake {
     this.field('receipt').textContent = ready
       ? `已登记 ${saved} 项文件${batch.request ? '和工艺文字' : ''}。批次 ${batch.id}`
       : `已保存 ${saved} / ${items.length} 项文件。`;
-    const coverage = this.field('coverage');
     const handoffHost = this.field('handoff');
+    handoffHost.replaceChildren();
+    if (this.motionOnly) {
+      if (ready) this.renderHandoff(batch, handoffHost);
+      return;
+    }
+    const coverage = this.field('coverage');
     const details = this.field('file-details');
     const list = this.field('file-records');
     coverage.replaceChildren();
-    handoffHost.replaceChildren();
     details.hidden = true;
     list.replaceChildren();
     if (!ready) return;
@@ -298,20 +321,38 @@ class DesignIntake {
     const {element} = DesignIntake;
     const handoff = batch.handoff || {};
     const options = [];
+    const candidates = handoff.dae || [];
+    const indexes = (handoff.references || []).filter(item =>
+      isAssemblyIndex(item.name) && batch.items[item.index]?.role === 'geometry' && batch.items[item.index].size);
+    if (this.motionOnly) {
+      if (handoff.joints?.length) {
+        host.append(element('p','这份关节表用于 STEP 预览。请移除或改用静态 DAE 的关节表。'));
+        return;
+      }
+      const sources = [...indexes, ...candidates];
+      if (!sources.length) {
+        host.append(element('p', '缺少静态 DAE 或 A 的 index.json。请检查入口文件是否为空。'));
+        return;
+      }
+      const select = element('select');
+      select.setAttribute('aria-label','选择静态模型入口');
+      sources.forEach((item,i) => select.add(new Option(item.name,String(i))));
+      const use = element('button','带入运动学 DAE');
+      use.type = 'button';
+      use.onclick = () => this.handoff({type:'motion',items:[sources[Number(select.value)]]},batch);
+      host.append(select,use,element('p','选择一份入口文件，其余 DAE 将作为关联资源保留。'));
+      return;
+    }
     for (const type of ['aml', 'step']) {
       for (const item of handoff[type] || []) options.push({type, label: `${HANDOFF_LABELS[type]} · ${item.name}`, items: [item]});
     }
-    const candidates = handoff.dae || [];
-    for (const item of handoff.step || []) options.push({type: 'motion', label: '运动学 DAE · STEP（Y 向上） · ' + item.name, items: [item]});
-    const indexes = (handoff.references || []).filter(item => isAssemblyIndex(item.name));
-    for (const item of indexes) options.push({type: 'motion', label: '运动学 DAE · ' + item.name, items: [item]});
-    if (candidates.length === 1) options.push({type: 'motion', label: '运动学 DAE · ' + candidates[0].name, items: candidates});
+    for (const item of indexes) options.push({type: 'motion', label: '运动学 DAE · A 的装配索引 · ' + item.name, items: [item]});
+    if (candidates.length === 1) options.push({type: 'motion', label: '运动学 DAE · 静态模型 · ' + candidates[0].name, items: candidates});
     if (candidates.length) options.push({type: 'dae', label: `${HANDOFF_LABELS.dae} · 选择设备入口`});
     if (!options.length) return;
     const select = element('select');
     select.setAttribute('aria-label', '选择要带入的装配入口');
     options.forEach(({label}, i) => select.add(new Option(label, String(i))));
-    if (this.preferMotion) select.selectedIndex = Math.max(0, options.findIndex(entry => entry.type === 'motion'));
     const button = element('button', '带入所选入口');
     button.type = 'button';
     const selected = new Set();
@@ -327,7 +368,7 @@ class DesignIntake {
     };
     const choices = element('fieldset');
     choices.className = 'design-intake-dae-choices';
-    const single = element('button', '用所选文件生成运动学 DAE');
+    const single = element('button', '用所选静态模型生成运动学 DAE');
     single.type = 'button';
     single.onclick = () => {
       if (selected.size === 1) this.handoff({type: 'motion', items: candidates.filter(item => selected.has(item.index))}, batch);

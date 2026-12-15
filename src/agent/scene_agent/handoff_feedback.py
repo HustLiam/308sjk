@@ -11,7 +11,7 @@ import unicodedata
 
 import numpy as np
 
-from .handoff_motion import joints_of, load_devices, require
+from .handoff_motion import TOL_DEG, TOL_MM, joints_of, load_devices, require
 
 
 # Resolve aliases only against named nodes in the actual local visual scene.
@@ -527,6 +527,86 @@ def propose_missing(source, root: Path, *, client=None, allow_trial=False):
     return design, summary
 
 
+def _numeric(value):
+    # JSON booleans are integers in Python. Very large JSON integers can also
+    # overflow before math.isfinite() gets a chance to reject them.
+    try:
+        return type(value) in (float, int) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _validate_trial(row, test):
+    unit, delta = row['unit'], test['delta']
+    require(test['unit'] == unit and (row['kind'], unit) in (('prismatic', 'mm'), ('revolute', 'deg')),
+            '演示单位与关节不一致。')
+    require(_numeric(delta) and abs(delta) > (TOL_MM if unit == 'mm' else TOL_DEG), '演示增量过小或无效。')
+    lo, hi = row['limits']
+    q = row['q_init']
+    require(all(map(_numeric, (lo, hi, q))) and lo < hi and lo <= q <= hi,
+            '初始读数不在限位内，或限位顺序有误。')
+    require(lo - 1e-8 <= q + delta <= hi + 1e-8,
+            f"演示位置超限，当前读数 {q:g}，范围 {lo:g} 到 {hi:g} {unit}。")
+
+
+def _record_parameters(design, row, fields):
+    if not fields:
+        return
+    edits = design['source'].setdefault('parameter_edits', [])
+    for item in edits:
+        if (item['device'], item['joint']) == (row['device'], row['id']):
+            item['fields'] = sorted(set(item['fields']).union(fields))
+            return
+    edits.append(dict(device=row['device'], joint=row['id'], fields=sorted(fields)))
+
+
+def revise_parameters(source, root: Path, edit):
+    """Apply typed values to one existing axis and its selected motion check."""
+    key = edit.get('device'), edit.get('joint')
+    require(all(isinstance(k, str) and k for k in key), '请选择设备和关节。')
+    require(set(edit) <= {'kind', 'device', 'joint', 'check', 'limits', 'q_init', 'delta'}
+            and 'delta' in edit, '请仅提交关节参数和演示增量。')
+    design = deepcopy(source)
+    resources, scenes = load_devices(root, design['devices'])
+    _, row, original = _target(design, scenes, '', *key)
+    checks = [c for c in design['checks'] if (c['device'], c['joint']) == key]
+    selected = [c for c in checks if 'check' not in edit or c['id'] == edit['check']]
+    require(len(selected) == 1, '无法唯一定位运动检查，请重新打开预览。')
+    test = selected[0]
+    changes = {}
+    if 'limits' in edit or 'q_init' in edit:
+        require(not original and not row.get('continuous'), '已绑定的 DAE 或连续轴仅可修改演示增量。')
+        limits, q = edit.get('limits'), edit.get('q_init')
+        require(isinstance(limits, list) and len(limits) == 2 and all(map(_numeric, [*limits, q])),
+                '请填写有效的上限、下限和初始读数。')
+        # The web preview has read the draft back via radians/metres. Do not
+        # overwrite the design values or mark them as manual due to round-off.
+        def retain(value, old):
+            return old if math.isclose(value, old, rel_tol=1e-14) else value
+
+        limits = [retain(n, old) for n, old in zip(limits, row['limits'])]
+        if limits != row['limits']:
+            changes['limits'] = limits
+        if retain(q, row['q_init']) != row['q_init']:
+            changes['q_init'] = q
+        row.update(changes)
+    previous = test['delta']
+    test['delta'] = edit['delta']
+    _validate_trial(row, test)
+    require(changes or previous != test['delta'], '关节参数没有变化。')
+    if changes:
+        # Never silently resize or replace independent checks to fit the draft.
+        for other in checks:
+            if other is not test:
+                _validate_trial(row, other)
+        _record_parameters(design, row, changes)
+    summary = _summary(row, test, original, bool(changes), False, changes, {}, {})
+    if changes:
+        row['evidence'] = '人工调整，待仿真确认。' + summary
+    resources.verify()
+    return design, summary
+
+
 def revise_source(source, root: Path, feedback: str, *, device=None, joint=None, client=None, force_agent=False):
     """Return a proposed index and a human-readable change summary.
 
@@ -612,13 +692,8 @@ def revise_source(source, root: Path, feedback: str, *, device=None, joint=None,
             _fixed_overrides([r for r in design['joints'] if r['device'] == row['device']], row, follow, fix)
         if 'parent' in relations and row['parent'] != before['parent']:
             _reparent(row, before['parent'], row['parent'], nodes, params)
-    unit = row['unit']
-    require(math.isfinite(delta) and abs(delta) > (.01 if unit == 'mm' else .001), '演示增量过小或无效。')
     test['delta'] = delta
-    lo, hi = row['limits']
-    require(lo < hi and lo <= row['q_init'] <= hi, '初始读数不在限位内，或限位顺序有误。')
-    require(lo - 1e-8 <= row['q_init'] + delta <= hi + 1e-8,
-            f"演示位置超限，当前读数 {row['q_init']:g}，范围 {lo:g} 到 {hi:g} {unit}。")
+    _validate_trial(row, test)
     changed = created or moved or before != row
     require(changed or new_test or prior_delta != delta, '没有识别到有效变化。请写明零件与动作，例如“工件跟随转盘”或“演示 15 度”。')
     summary = _summary(row, test, original, changed, created, params, relations, nodes)
@@ -629,6 +704,8 @@ def revise_source(source, root: Path, feedback: str, *, device=None, joint=None,
     if downstream:
         summary += '已将 ' + '、'.join(downstream) + ' 挂到新主动件，保留装配初态下的轴线。'
     if changed:
+        _record_parameters(design, row, [k for k in ('q_init', 'limits')
+                                         if k in params and (created or row[k] != before[k])])
         row['evidence'] = summary
     if changed or new_test:
         targets = {before['child'], row['parent'], row['child'], *row.get('followers', []), *relations.get('fix', [])}

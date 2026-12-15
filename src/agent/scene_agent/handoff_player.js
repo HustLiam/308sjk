@@ -5,6 +5,7 @@ const defaultLead=$('lead').textContent;
 const ready=v=>v.passed && v.axes.length>0 && !v.missingMotion && !v.missingRobotAxes;
 const mode=document.body.dataset.workbench, embedded=!!mode&&window.parent!==window;
 const activeReview=embedded&&mode!=='history', cad=data.preview.cad;
+const inferred=data.preview.proposal?.kind==='static_dae'?data.preview.proposal:null;
 let highlight, startFocus=data.focus, resumeAfterEdit=false, resumeAfterComment=false;
 // Also fix saved exercise pages served in the workbench. The comparison
 // buttons are visible only on the device with the proposed mounting change.
@@ -15,15 +16,22 @@ if(!startFocus?.device && data.alternatives.length===1) {
 const sec=4;
 let viewer, variant, deviceId, axes=[], solo=null, current=null, elapsed=0, delta=0;
 let playing=false, lastFrame, pending=false, full=false, usable=false;
+let parameterTrial=null;
 const clipCount=()=>solo===null?axes.length:1;
 const axesFor=id=>variant.axes.filter(a=>a.device===id);
 const roleNames={robot:'机械臂',rail:'导轨',controller:'控制柜',gripper:'夹爪',clamp:'夹具'};
 function isArm(a) {
-  if(a.role!=='robot') return false;
+  if(a.role!=='robot'||inferred) return false;
   const chain=axesFor(a.device);
   return (chain.length===6||cad?.reference) && chain.every(x=>x.kind==='revolute');
 }
 function action(a) {
+  if(inferred) {
+    const part=variant.parts?.find(p=>p.device===a.device&&p.id===a.child);
+    const name=part?.name?.replace(/^J\d+[ _-]+/i,'');
+    if(/^J\d+基座$/i.test(name)) return '带动 '+name;
+    if(name&&name.length<=10) return name+(a.kind==='prismatic'?'平移':'旋转');
+  }
   if (isArm(a)) {
     const names={J1:'底座回转',J2:'大臂俯仰',J3:'肘部转动',J4:'小臂旋转',J5:'手腕摆动',J6:'末端旋转'};
     if(names[a.label]) return names[a.label];
@@ -75,9 +83,29 @@ function invalidate() {
   if(!pending) {pending=true; requestAnimationFrame(paint);}
 }
 function clock(t) {return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');}
+// Both players render a displacement from the imported pose. Round the two
+// displayed operands together so the readout adds up even during interpolation.
+function showReadings(axis,offset,draft) {
+  const trial=draft!==undefined;
+  const q=draft?.q_init??axis.q, step=draft?.delta??axis.delta;
+  const [base,change,position]=trial?['paramInitial','paramChange','paramPosition']:
+    ['initialReading','change','currentReading'];
+  const linear=axis.unit==='mm';
+  const digits=linear||Math.round(q*1000)%100||Math.round(step*1000)%100 ? 3 : 1;
+  const scale=10**digits;
+  const initial=Math.round(q*scale), movement=Math.round(offset*scale);
+  const format=n=>Number.isFinite(n)?(n/scale).toFixed(digits)+(linear?' mm':'°'):'—';
+  $(base).textContent=format(initial);
+  $(change).textContent=(movement>=0?'+':'')+format(movement);
+  $(position).textContent=format(initial+movement);
+}
 function paint(now) {
   pending=false;
   if(!usable) return;
+  if(parameterTrial) {
+    try {parameterTrial(now);} catch(error) {fail(error.message);}
+    return;
+  }
   if(current?.static) {
     viewer.draw({...current,highlight},0);
     $('loading').hidden=true;
@@ -112,7 +140,7 @@ function paint(now) {
   }
   const t=elapsed/sec-i, progress=Math.max(0,Math.min(1,(Math.min(t,1-t)-.04)/.36));
   delta=a.delta*(1-Math.cos(Math.PI*progress))/2;
-  $('change').textContent=(delta>=0?'+':'')+delta.toFixed(1)+(a.unit==='deg'?'°':' mm');
+  showReadings(a,delta);
   $('motionState').textContent=!playing?'已暂停':progress===0?'初始位置':progress===1?'短暂停留':
     t>.5?'正在回位':a.kind==='revolute'?'正在转动':'正在平移';
   $('seek').value=1000*elapsed/duration;
@@ -157,7 +185,13 @@ function group(id) {
     $('lead').textContent=data.devices.length+' 台设备 · '+variant.axes.length+' 段演示。'+
       (tour?'可在自动聚焦和整站全景间切换。':'选择设备单独查看，或连播整个工位。');
   }
-  if(cad) {
+  if(inferred&&!tour) {
+    const parts=variant.parts?.filter(p=>p.device===id)||[];
+    const source=inferred.method==='agent'?'Agent 提案并复核':'本地几何提案';
+    const evidence=inferred.devices.find(d=>d.device===id);
+    $('title').textContent=parts.length+' 个零件 · '+axes.length+' 个运动副';
+    $('lead').textContent=source+' · '+(evidence?.basis||inferred.assumption);
+  } else if(cad) {
     $('title').textContent='检测到 '+cad.count+' 个零件 · '+(cad.reference?'推测有 '+cad.lines+' 个转动副':cad.lines+' 组候选轴线');
     $('lead').textContent=cad.reference&&cad.simulated?'J2 有两种零件归属。J6 缺少独立末端，暂用仿真指针演示。':
       cad.needsTip?'J6 缺少独立末端。没有更多资料也可用候选轴线预览第六轴。':
@@ -239,20 +273,38 @@ function show(v) {
   const tour=deviceId===null&&v.axes.some(a=>a.device!==v.axes[0].device);
   showDevice(tour||v.axes.some(a=>a.device===deviceId)?deviceId:v.axes[0].device);
 }
-function revise(feedback,edit,forceAgent=false) {
+function revise(feedback,edit,forceAgent=false,target=current) {
   if(!activeReview) return;
   start(false);
   parent.postMessage({type:'dae-revise',feedback,edit,force_agent:forceAgent,proposal_digest:data.proposal_digest,
-    device:current?.device,joint:current?.joint,choices:variant?.choices},location.origin);
+    device:target?.device,joint:target?.joint,choices:variant?.choices},location.origin);
 }
-function supply() {parent.postMessage({type:'dae-supply'},location.origin);}
+let resumeAfterSupply=false;
+function supply() {
+  resumeAfterSupply=playing && !current?.static;
+  if(resumeAfterSupply) start(false);
+  parent.postMessage({type:'dae-supply'},location.origin);
+}
+if(activeReview) window.addEventListener('message',event=>{
+  if(event.source!==parent || event.origin!==location.origin || event.data?.type!=='dae-supply-return') return;
+  if(resumeAfterSupply) start(true);
+  resumeAfterSupply=false;
+});
 function suggest() {revise('没有更多资料，按现有模型提出运动仿真方案。',{kind:'suggest'});}
 function describe(axis) {
+  $('jointParameters').hidden=!axis.parameters;
   const parts=variant.parts?.filter(p=>p.device===axis.device)||[];
   const attach=parts.filter(p=>axis.moving.includes(p.body));
   const count=attach.filter(p=>p.id!=='simulation_tip'&&!p.simulated).length;
   let hint=axis.basis||'';
-  if(cad) {
+  if(inferred) {
+    hint='带动 '+count+' 个零件（含主动件）。'+hint;
+    if(activeReview) {
+      const controls=$('evidenceActions');
+      controls.hidden=false;
+      controls.replaceChildren(button('补充资料',supply));
+    }
+  } else if(cad) {
     if(axis.tool==='parallel_gripper') hint='仿真双指夹爪 · 固定开度 32 mm';
     else if(axis.label==='J6'&&cad.simulated) hint=data.preview.proposal?.basis||'腕部与驱动件的同轴面支持这条候选轴线。';
     else hint+=' 预计带动 '+count+' 个原始零件（含主动件）。';
@@ -294,6 +346,7 @@ function showStatic() {
   $('title').textContent='已读取静态 DAE · '+(cad?.count||parts.length)+' 个'+(cad?'零件':'几何节点');
   $('lead').textContent=cad?.lines?'检测到 '+cad.lines+' 组候选轴线，尚未确定关节归属。':'尚无可播放的关节。选中零件可在模型中定位。';
   $('player').hidden=true; $('approve').hidden=true; $('wide').hidden=true;
+  $('motionReadings').hidden=true;
   $('health').textContent='待提出运动方案';
   $('decisionTitle').textContent='资料只有这些也可以继续';
   $('scope').textContent='可先试仿真提案，也可以自己描述固定件、运动件和轴向。';
@@ -430,8 +483,12 @@ $('issue').onclick=()=>{
   resumeAfterComment=playing;
   start(false);
   $('context').textContent=current&&!current.static?data.station+' · '+device(current.device).name+' · '+current.label+' '+action(current)+' · '+$('change').textContent:data.station;
-  $('agentProposal').hidden=!activeReview||!current?.static;
-  if(activeReview&&current?.static) $('commentHelp').textContent='没有更多资料时，可直接选“按现有资料提案”。先检查同轴面和零件名称，仍无法判断时会把节点名称和位置发给已配置模型。提案需你确认。';
+  $('agentProposal').hidden=!activeReview||(!current?.static&&!inferred);
+  if(activeReview&&(current?.static||inferred)) {
+    $('agentProposal').textContent=inferred?'从原始 DAE 重新提案':'按现有资料提案';
+    $('commentHelp').textContent=(inferred?'“提交给 Agent”调整当前运动关系。重新提案会从原始装配开始，旧版保留已改参数。':'没有更多资料时，可直接选“按现有资料提案”。')+
+      '提案会将你的描述、节点与几何摘要、试动结果发给已配置的模型。新方案仍需你确认。';
+  }
   if(mode) $('note').placeholder=current?.static?'例如，底座固定，转盘绕 Z 轴转 30 度，指针跟着转。':
     cad?.reference?'例如，让 p005 跟随 J2 转动。':
     data.preview.demo?'例如，工件也跟着转盘转动。':'例如，反向演示 5 度。';
@@ -440,9 +497,9 @@ $('issue').onclick=()=>{
 };
 $('close').onclick=()=>$('comment').close();
 $('agentProposal').onclick=()=>{
-  if(!activeReview||!current?.static) return;
+  if(!activeReview||(!current?.static&&!inferred)) return;
   resumeAfterComment=false;
-  revise('资料只有这些，请按现有节点提出仿真运动方案。',{kind:'suggest'},true);
+  revise($('note').value.trim()||'资料只有这些，请按现有节点提出仿真运动方案。',{kind:inferred?'replan':'suggest'},true);
   $('comment').close();
 };
 $('comment').onclose=()=>{if(resumeAfterComment) start(true);};

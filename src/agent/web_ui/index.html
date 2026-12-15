@@ -253,47 +253,52 @@
     <nav id="ds-dae-downloads" class="dae-row" aria-label="下载已生成的文件" hidden></nav>
   </div>
   <div id="ds-dae-setup">
-    <p class="dae-lead">从静态模型生成可动部件</p>
-    <p>用一句话说明哪个部件怎么动、谁跟着动。看过动画后，还可以直接提出修改。</p>
+    <p class="dae-lead">从静态 DAE 补全运动关系</p>
+    <p>提供一份按零件分开的静态 DAE，或 A 交付的装配包。先看整机运动，再确认或调整。</p>
+    <div id="ds-dae-model" class="dae-row">
+      <label id="ds-dae-agent-label" title="允许向已配置模型发送节点、几何与位姿摘要、需求及复验结果"><input id="ds-dae-agent" type="checkbox" checked aria-describedby="ds-dae-agent-notice"> 允许 Agent 辅助</label>
+      <span id="ds-dae-agent-notice">默认开启。生成提案时会将需求、节点、几何与位姿摘要及复验结果发送给已配置的模型。取消勾选即可仅在本地分析。</span>
+    </div>
     <div class="dae-examples">
-      <button type="button" id="ds-dae-st010">
-        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M3 40h42M4 36h32M9 36v-6h15v6m-11-6v-8L22 9l12 6-2 5-9-4-5 8v6M34 18l5 2m4-3-4 3 1 5M34 36V28h10v8"/><circle cx="23" cy="12" r="2"/></svg>
-        <span><strong>ST010 · A 的完整工位</strong><small>从三级 DAE 生成整站运动预览</small></span>
+      <button type="button" id="ds-dae-linkage">
+        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M4 40h40M10 35h16v5H10zM14 35l6-12L11 13m12 22 4-14-9-10M18 8h17v5H18M35 11v9M31 24v-5h8v5"/><circle cx="13" cy="10" r="5"/><circle cx="23" cy="22" r="3"/></svg>
+        <span><strong>静态机械臂 DAE</strong><small>自动分析运动链，可带入下方运动要求</small></span>
       </button>
       <button type="button" id="ds-dae-static">
         <svg aria-hidden="true" viewBox="0 0 48 48"><ellipse cx="24" cy="25" rx="19" ry="9"/><path d="M5 25v7c0 12 38 12 38 0v-7M24 25l12-5M13 12c4-6 18-7 23-1m-6 0 6 1-1-6"/></svg>
-        <span><strong>试一试静态转盘</strong><small>让静止的工件跟着转盘转</small></span>
+        <span><strong>静态转盘 · 归属练习</strong><small>用已有运动方案练习调整零件随动</small></span>
       </button>
-      <button type="button" id="ds-dae-arm">
-        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="m8 15 16-9 16 9-16 9zM8 15v18l16 9 16-9V15M24 24v18M16 29v-8l16-10"/></svg>
-        <span><strong>机械臂1 · STEP</strong><small>按 Y 轴向上读取装配体</small></span>
+      <button type="button" id="ds-dae-st010">
+        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M3 40h42M4 36h32M9 36v-6h15v6m-11-6v-8L22 9l12 6-2 5-9-4-5 8v6M34 18l5 2m4-3-4 3 1 5M34 36V28h10v8"/><circle cx="23" cy="12" r="2"/></svg>
+        <span><strong>ST010 · A 的完整工位</strong><small>按同源资料装配并查看整站运动</small></span>
       </button>
       <button type="button" id="ds-dae-rail">
-        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M4 40h40M10 35h16v5H10zM14 35l6-12L11 13m12 22 4-14-9-10M18 8h17v5H18M35 11v9M31 24v-5h8v5"/><circle cx="13" cy="10" r="5"/><circle cx="23" cy="22" r="3"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M4 34h40v6H4zM14 26h20v8H14zM3 14h42m-6-6 6 6-6 6M9 8l-6 6 6 6"/></svg>
         <span><strong>ST010 导轨练习</strong><small>检查并调整电缆随动</small></span>
       </button>
     </div>
     <form id="ds-dae-form">
-      <div class="dae-row"><label for="ds-dae-path">使用自己的 DAE、STEP 或装配索引</label><span class="dae-spacer"></span>
+      <div class="dae-row"><label for="ds-dae-path">静态 DAE 或 A 的 index.json</label><span class="dae-spacer"></span>
         <button type="button" id="ds-dae-intake">从电脑导入资料</button>
       </div>
       <input type="text" id="ds-dae-path" required spellcheck="false" placeholder="填写服务端完整路径，例如 D:/设备/转盘.dae 或 D:/工位/index.json">
-      <p id="ds-dae-guidance">STEP 按 Y 轴向上导入。使用装配索引时，请保留 index.json 和 dae_lib 的相对路径。</p>
+      <p id="ds-dae-guidance">装配包请保留 index.json 和 dae_lib 的相对路径。已有运动学的 DAE 请走设备场景装配。</p>
       <details id="ds-dae-joint-options">
         <summary>关节资料（选填）</summary>
-        <p id="ds-dae-joints-help"></p>
+        <p id="ds-dae-joints-help">可提供含 joints 的关节 JSON，支持附带 checks 试动要求。请使用 DAE 中的零件标识。</p>
         <div class="dae-row">
           <input type="text" id="ds-dae-joints" aria-label="关节资料完整路径" spellcheck="false" placeholder="填写关节 JSON 完整路径或选择文件">
           <button id="ds-dae-joints-select" type="button">选择关节 JSON</button>
           <input type="file" id="ds-dae-joints-upload" aria-label="选择关节 JSON" accept=".json,application/json" hidden>
         </div>
       </details>
-      <label for="ds-dae-request">运动要求（已有运动资料时可留空）</label>
-      <textarea id="ds-dae-request" rows="3" maxlength="12000" placeholder="例如，底座固定，转盘绕 Z 轴转动 30 度，指针跟随转盘。"></textarea>
+      <label for="ds-dae-request">运动要求（选填）</label>
+      <textarea id="ds-dae-request" rows="2" maxlength="12000" placeholder="可留空自动分析。也可说明哪些部件固定、哪些关节能动、谁跟着动。"></textarea>
       <div class="dae-row">
         <select id="ds-dae-recent" aria-label="最近的运动学任务" hidden></select>
         <button id="ds-dae-resume" type="button" hidden>继续上次任务</button>
         <span class="dae-spacer"></span>
+        <button id="ds-dae-cancel" type="button" hidden>取消</button>
         <button id="ds-dae-start" type="submit" class="primary">生成运动预览</button>
       </div>
     </form>
@@ -312,9 +317,38 @@
     </div>
   </form>
   <div id="ds-dae-stage" hidden></div>
-  <div id="ds-dae-model" class="dae-row">
-    <label id="ds-dae-agent-label" title="本地规则无法判断时，将向已配置模型发送反馈、零件名称和相关关节或位姿信息"><input id="ds-dae-agent" type="checkbox" aria-describedby="ds-dae-agent-notice"> 允许 Agent 辅助</label>
-    <span id="ds-dae-agent-notice">先按本地规则处理。启用后，无法判断的零件关系可交给已配置模型，发送反馈、节点名和相关装配信息。</span>
+</dialog>
+<dialog id="ds-motion-intake" class="asset-dialog design-intake-dialog" aria-labelledby="ds-motion-intake-title">
+  <div class="asset-dialog-head"><h2 id="ds-motion-intake-title">导入静态 DAE</h2><button id="ds-motion-intake-close" type="button" aria-label="关闭静态 DAE 导入">×</button></div>
+  <div class="asset-dialog-body design-intake-body">
+    <form id="ds-motion-intake-form">
+      <p class="design-intake-intro">选择按零件分开的静态 DAE。若有外部引用或 A 的装配包，请选择包含入口文件和所有 DAE 的目录，保留原目录结构。</p>
+      <fieldset class="design-intake-fields" id="ds-motion-intake-fields" aria-label="静态装配资料">
+        <section class="design-intake-group design-intake-model" data-design-role="geometry" aria-labelledby="ds-motion-geometry-title">
+          <div class="design-intake-group-head"><h3 id="ds-motion-geometry-title">静态模型</h3><span data-design-status>必填</span></div>
+          <div class="design-intake-model-inputs">
+            <label>选择静态 DAE 文件<input data-design-file type="file" accept=".dae" multiple></label>
+            <label>选择资源目录<input data-design-file type="file" webkitdirectory multiple></label>
+          </div>
+          <p class="design-intake-default">目录中只读取 .dae 和 index.json。其他设计格式请先交给 A 转换。</p>
+        </section>
+        <section class="design-intake-group design-intake-model" data-design-role="kinematics" aria-labelledby="ds-motion-kinematics-title">
+          <div class="design-intake-group-head"><h3 id="ds-motion-kinematics-title">关节表</h3><span data-design-status>选填</span></div>
+          <label>选择一份关节 JSON<input data-design-file type="file" accept=".json,application/json"></label>
+          <p class="design-intake-default">没有关节表也可继续，在下一步查看运动提案。</p>
+        </section>
+      </fieldset>
+      <p id="ds-motion-intake-error" class="device-error" role="alert" hidden></p>
+      <section id="ds-motion-intake-result" class="design-intake-result" aria-labelledby="ds-motion-intake-result-title" hidden>
+        <h3 id="ds-motion-intake-result-title" tabindex="-1">选择入口</h3>
+        <p id="ds-motion-intake-receipt" role="status"></p>
+        <div id="ds-motion-intake-handoff" class="design-intake-handoff"></div>
+      </section>
+      <div class="design-intake-footer">
+        <span id="ds-motion-intake-selection" aria-live="polite">请选择模型</span>
+        <button id="ds-motion-intake-submit" class="primary" type="submit">检查并登记资料</button>
+      </div>
+    </form>
   </div>
 </dialog>
 <dialog id="ds-design-intake" class="asset-dialog design-intake-dialog" aria-labelledby="ds-design-intake-title">
@@ -325,7 +359,7 @@
       <fieldset class="design-intake-fields" id="ds-design-intake-fields" aria-label="工位设计资料">
         <section class="design-intake-group design-intake-model" data-design-role="geometry" aria-labelledby="ds-intake-geometry-title">
           <div class="design-intake-group-head"><h3 id="ds-intake-geometry-title">设备模型</h3><span data-design-status>选填</span></div>
-          <p>STEP、DAE 和 AML 可带入现有入口。STL 等网格先登记为几何参考，使用前核对长度单位和坐标系。</p>
+          <p>STEP 可预览。分件静态 DAE 可补全运动关系，已有运动学的 DAE 和 AML 可直接进入场景装配。STL 等网格先登记为几何参考。</p>
           <div class="design-intake-model-inputs">
             <label>选择设备模型文件<input id="ds-intake-geometry" data-design-file type="file" multiple></label>
             <label>选择资源目录<input id="ds-intake-directory" data-design-file type="file" webkitdirectory multiple></label>

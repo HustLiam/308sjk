@@ -1,5 +1,10 @@
 'use strict';
 
+const isStaticDaeSource = path => /\.dae$|(?:^|[/\\])index\.json$/i.test(path);
+const motionExamples = {
+  linkage:'静态机械臂 DAE', static:'静态转盘', st010:'ST010 · A 的完整工位', rail:'ST010 导轨练习'
+};
+
 // The parent owns credentials and every write. Only the current preview can
 // propose feedback or a confirmation, always for its own immutable revision.
 class DaeAuthoring {
@@ -14,10 +19,16 @@ class DaeAuthoring {
     this.elapsed.id = 'ds-dae-elapsed';
     this.elapsed.hidden = true;
     $('status').after(this.elapsed);
-    $('close').onclick = () => dialog.close();
-    $('reset').onclick = () => this.setup();
-    $('intake').onclick = () => {dialog.close(); intake();};
-    $('path').oninput = () => this.hint();
+    $('close').onclick = () => this.returnPreview ? this.cancelSupply() : dialog.close();
+    $('cancel').onclick = () => this.cancelSupply();
+    dialog.oncancel = event => {
+      if (!this.returnPreview) return;
+      event.preventDefault();
+      this.cancelSupply();
+    };
+    $('reset').onclick = () => this.open();
+    $('intake').onclick = () => intake();
+    $('path').oninput = () => this.alert('');
     $('joints-select').onclick = () => $('joints-upload').click();
     $('joints-upload').onchange = async () => {
       const file = $('joints-upload').files[0], token = this.generation;
@@ -34,9 +45,22 @@ class DaeAuthoring {
         if (token === this.generation) this.lock(false);
       }
     };
-    for (const example of ['static','arm','rail','st010']) $(example).onclick = () => this.begin({example});
+    for (const example of Object.keys(motionExamples)) $(example).onclick = () => this.begin({
+      example,request:example==='linkage' ? $('request').value.trim() : ''
+    });
     $('form').onsubmit = event => {
       event.preventDefault();
+      if (!this.example && !isStaticDaeSource($('path').value.trim())) {
+        this.alert('请选择静态 DAE 或 A 的 index.json。其他设计文件请先交给 A 转为静态 DAE。');
+        $('path').focus();
+        return;
+      }
+      if ($('joints').value.trim() && !/\.json$/i.test($('joints').value.trim())) {
+        this.alert('关节资料请使用 JSON。没有关节表也可以留空。');
+        $('joint-options').open = true;
+        $('joints').focus();
+        return;
+      }
       this.begin({
         example:this.example, path:this.example ? '' : $('path').value.trim(),
         joint_path:$('joints').value.trim(), request:$('request').value.trim()
@@ -79,13 +103,14 @@ class DaeAuthoring {
       } else if (data?.type === 'dae-confirm' && !this.version.confirmed) {
         this.submit('confirm', {decisions:data.decisions});
       } else if (data?.type === 'dae-supply') {
-        const previous=this.state.id;
+        // Keep the actual WebGL frame mounted. Fetching the task again would
+        // reset the selected axis, camera, playback and any unsent feedback.
+        this.returnPreview = {
+          state:this.state, inputs:this.inputs, revision:this.revision, scroll:this.dialog.scrollTop,
+          agent:$('agent').checked, editing:!$('edit').hidden, feedback:$('feedback').value,
+          note:$('note').textContent
+        };
         this.setup(this.state.inputs || this.inputs, true);
-        $('resume').hidden=false;
-        $('resume').textContent='返回整机演示';
-        $('recent').value=previous;
-        $('recent').hidden=true;
-        $('resume').onclick=()=>this.restore(previous);
       }
     });
   }
@@ -99,18 +124,53 @@ class DaeAuthoring {
   }
 
   open({id, path, jointPath, request} = {}) {
+    if (this.dialog.open && path && !id) {
+      const oldPath = this.$('path').value.trim();
+      this.setup({path, joint_path:jointPath || (!oldPath || oldPath === path ? this.$('joints').value : ''),
+        request:request || this.$('request').value}, !!this.returnPreview);
+      return;
+    }
     if (!this.dialog.open) this.dialog.showModal();
-    this.$('agent').checked = false;
+    this.$('agent').checked = true;
     this.setup({path, joint_path:jointPath, request});
     if (id) this.restore(id);
   }
 
-  clear() {
+  clear(keepPreview = false) {
     this.generation++;
     clearTimeout(this.timer);
     this.stopClock();
-    this.state = this.version = this.frame = null;
+    this.state = this.version = null;
+    if (keepPreview) return;
+    this.returnPreview = this.frame = null;
     this.$('stage').replaceChildren();
+  }
+
+  supplyMode(active) {
+    this.dialog.classList.toggle('is-supply',active);
+    this.$('title').textContent = active ? '补充资料' : '运动学 DAE';
+    this.$('close').setAttribute('aria-label',active ? '取消补充资料' : '关闭运动学 DAE');
+    this.$('cancel').hidden = !active;
+  }
+
+  cancelSupply() {
+    const previous = this.returnPreview, $ = this.$;
+    if (!previous) return;
+    this.clear(true); // Ignore late uploads and polls from the abandoned form.
+    this.returnPreview = null;
+    this.supplyMode(false);
+    this.state = previous.state;
+    this.inputs = previous.inputs;
+    this.query(this.state.id);
+    this.alert('');
+    this.lock(false);
+    $('agent').checked = previous.agent;
+    $('feedback').value = previous.feedback;
+    $('note').textContent = previous.note;
+    this.display(previous.revision);
+    if (previous.editing) this.showEdit(true);
+    this.dialog.scrollTop = previous.scroll;
+    this.frame.contentWindow.postMessage({type:'dae-supply-return'}, location.origin);
   }
 
   showClock(seconds = 0) {
@@ -137,36 +197,41 @@ class DaeAuthoring {
 
   setup(inputs = {}, supply = false) {
     const $ = this.$;
+    // An old task can still be played and revised. Its original CAD path and
+    // joint table cannot seed a new static-DAE task.
+    const legacy = supply && (inputs.example ? !Object.hasOwn(motionExamples,inputs.example) :
+      !isStaticDaeSource(inputs.path || ''));
+    if (legacy) inputs = {request:inputs.request};
     $('resume').onclick=()=>this.restore($('recent').value);
-    this.clear();
-    this.query('1');
+    this.clear(supply);
+    if (!supply) this.query('1');
     this.alert('');
     this.dialog.classList.remove('has-preview');
     for (const name of ['stage','reset','history','change','downloads','status','edit-open','edit']) $(name).hidden = true;
     $('setup').hidden = false;
     $('model').hidden = false;
-    $('model').prepend($('agent-label'));
+    $('model').prepend($('agent-label'),$('agent-notice'));
     $('feedback').value = '';
     $('note').textContent = '可以读取 motion-feedback.json';
     this.fill(inputs);
     this.example = supply ? inputs.example || '' : '';
     $('path').readOnly = !!this.example;
     if (this.example) $('path').value = this.name(inputs);
-    this.hint();
-    this.dialog.classList.toggle('is-supply',supply);
+    this.supplyMode(supply);
     $('joint-options').open = supply || !!inputs.joint_path;
-    $('guidance').textContent = supply ?
-      '可以补充关节表或安装说明。没有更多资料时，返回整机演示即可继续当前方案。补充后将新建任务。' :
-      'STEP 按 Y 轴向上导入。使用装配索引时，请保留 index.json 和 dae_lib 的相对路径。';
+    $('guidance').textContent = legacy ?
+      '这是旧版设计任务。请先选择 A 提供的静态 DAE 或 index.json，再补充资料。取消可回到原预览。' : supply ?
+      '可补充关节表或安装说明。生成时会新建任务，取消可返回刚才的预览。' :
+      '装配包请保留 index.json 和 dae_lib 的相对路径。已有运动学的 DAE 请走设备场景装配。';
     $('start').textContent = supply ? '补充资料并生成' : '生成运动预览';
     this.lock(false);
     const recent = this.recent();
     $('recent').replaceChildren(...recent.map(task => new Option(task.name, task.id)));
-    $('recent').hidden = recent.length <= 1;
+    $('recent').hidden = supply || recent.length <= 1;
     $('recent').onchange = () => {$('resume').textContent = '继续所选任务';};
     $('resume').textContent = '继续上次任务';
-    $('resume').hidden = !recent.length;
-    if (supply) $('joints').focus();
+    $('resume').hidden = supply || !recent.length;
+    if (supply) $(legacy?'path':'joints').focus();
   }
 
   fill(inputs) {
@@ -176,18 +241,8 @@ class DaeAuthoring {
     this.$('joints').value = inputs.joint_path || '';
   }
 
-  hint() {
-    const step = this.example === 'arm' || /\.(step|stp)$/i.test(this.$('path').value.trim());
-    this.$('joints-help').textContent = step ?
-      'STEP 关节表需要对应零件编号、轴心（毫米）、轴向和角度范围。新增真实末端零件请改用包含该零件的装配体。' :
-      '使用包含 joints 和可选 checks 的设备运动资料。已有运动学的 DAE 直接读取文件声明。';
-    this.$('request').placeholder = step ? '例如，让 J3 反向演示 5 度。' :
-      '例如，底座固定，转盘绕 Z 轴转动 30 度，指针跟随转盘。';
-  }
-
   name(inputs) {
-    return {st010:'ST010 · A 的完整工位', rail:'ST010 导轨练习', static:'静态转盘', arm:'机械臂1 · STEP（Y 向上）'}[inputs.example] ||
-      inputs.path?.split(/[\\/]/).pop() || '运动学 DAE';
+    return motionExamples[inputs.example] || inputs.path?.split(/[\\/]/).pop() || '历史运动任务';
   }
 
   recent(task) {
@@ -208,18 +263,18 @@ class DaeAuthoring {
   lock(busy) {
     this.busy = busy;
     if (!busy) this.stopClock();
-    for (const name of ['agent','start','reset','intake','resume','static','arm','rail','st010','versions','compare','edit-open','revise','joints-select','import'])
+    for (const name of ['agent','start','reset','intake','resume',...Object.keys(motionExamples),'versions','compare','edit-open','revise','joints-select','import'])
       this.$(name).disabled = busy;
     this.$('stage').inert = busy;
     this.dialog.classList.toggle('is-working', busy);
   }
 
   editable() {
-    return !this.busy && this.version && this.revision === this.state.revision;
+    return !this.returnPreview && !this.busy && this.version && this.revision === this.state.revision;
   }
 
   begin(inputs) {
-    this.clear();
+    this.clear(!!this.returnPreview);
     this.inputs = inputs;
     this.submit('start', {...inputs, use_agent:this.$('agent').checked});
   }
@@ -271,19 +326,24 @@ class DaeAuthoring {
       $('model').hidden = false;
       $('status').className = state.phase;
       if (state.versions.length) {
+        if (this.returnPreview) {
+          this.returnPreview = null;
+          this.supplyMode(false);
+        }
         this.display(state.revision);
         if (state.phase === 'needs_input' && !this.version.static) this.showEdit(true);
         else if (state.phase !== 'needs_input') $('feedback').value = '';
       } else {
         $('setup').hidden = false;
-        $('reset').hidden = false;
+        $('reset').hidden = !!this.returnPreview;
       }
     } catch (error) {
       if (token !== this.generation) return;
       this.lock(false);
       $('status').hidden = true;
       this.alert(error.message);
-      $('reset').hidden = false;
+      $('reset').hidden = !!this.returnPreview;
+      if (this.returnPreview) $('setup').hidden = false;
       if (this.state) {
         const retry = document.createElement('button');
         retry.textContent = '刷新任务';
@@ -308,7 +368,7 @@ class DaeAuthoring {
     $('versions').disabled = state.versions.length < 2;
     $('compare').textContent = latest ? '看上一版' : '回到最新版';
     $('compare').hidden = state.versions.length < 2;
-    $('agent-place').append($('agent-label'));
+    $('agent-place').append($('agent-label'),$('agent-notice'));
     $('model').hidden = true;
     $('edit-open').hidden = $('agent-place').hidden = !latest;
     $('change').textContent = version.summary;

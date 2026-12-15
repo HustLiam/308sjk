@@ -12,7 +12,7 @@
   let stationSubmitted=null;
   let visibilityMode='only',visibleComponents=null,visibilityModel='';
   let findingFocus=null;
-  let stepFocusParts=new Set(),stepPanel=null,designIntake=null,daePanel=null;
+  let stepFocusParts=new Set(),stepPanel=null,designIntake=null,motionIntake=null,daePanel=null;
   let intakeStep=null;
   const jointPanel=new JointPreviewPanel($('ds-joint-preview'),api,()=>{playing=false;replay=null;$('ds-play').textContent='播放测试回放';});
   jointPanel.onChange=()=>controls();
@@ -385,7 +385,7 @@
   function syncDialogScroll(){document.documentElement.classList.toggle('device-dialog-open',!!document.querySelector('dialog[open]'));}
   $('ds-settings-open').onclick=()=>$('ds-settings').showModal();
   $('ds-settings-close').onclick=()=>$('ds-settings').close();
-  for(const dialog of [$('ds-settings'),$('ds-results-dialog'),$('ds-review-dialog'),$('ds-history-dialog'),$('ds-motion-code-dialog'),$('ds-design-intake')]){dialog.addEventListener('close',syncDialogScroll);new MutationObserver(syncDialogScroll).observe(dialog,{attributes:true,attributeFilter:['open']});}
+  for(const dialog of [$('ds-settings'),$('ds-results-dialog'),$('ds-review-dialog'),$('ds-history-dialog'),$('ds-motion-code-dialog'),$('ds-design-intake'),$('ds-dae'),$('ds-motion-intake')]){dialog.addEventListener('close',syncDialogScroll);new MutationObserver(syncDialogScroll).observe(dialog,{attributes:true,attributeFilter:['open']});}
   async function loadListing(){
     const result=await api('/api/device-scenes'),key=JSON.stringify(result.tasks);
     historyRecords=result.tasks;historySelection=new Set([...historySelection].filter(id=>historyRecords.some(r=>r.id===id)));renderHistory();
@@ -1303,12 +1303,18 @@
   function useDesignIntake({type,items},batch){
     intakeStep=type==='step' ? {batch:batch.id,path:items[0].path} : null;
     const request=batch.request||batch.handoff?.process?.[0]?.data||'';
-    $('ds-design-intake').close();
+    if($('ds-motion-intake').open)$('ds-motion-intake').close();
+    else $('ds-design-intake').close();
     if(type==='motion'){
-      const joints=batch.items.filter(row=>row.role==='kinematics'&&/\.json$/i.test(row.name));
+      // Joint tables recognized by general intake belong to the STEP preview.
+      const stepJoints=new Set((batch.handoff?.joints||[]).map(row=>row.index));
+      const joints=batch.items.filter(row=>row.role==='kinematics'&&/\.json$/i.test(row.name)&&!stepJoints.has(row.index));
       openDae({path:items[0].path,jointPath:joints.length===1?joints[0].path:'',request});
       return;
     }
+    // The intake dialog overlays DAE authoring. Only a handoff to another
+    // workflow should close the underlying preview.
+    if($('ds-dae').open)$('ds-dae').close();
     const settings=$('ds-settings');
     if(!settings.open)settings.showModal();
     if(type==='dae'&&items.length===1){
@@ -1327,14 +1333,19 @@
     if(type==='aml')fillDesignIo($('ds-station-io'),batch);
     input.focus();
   }
-  function openDesignIntake(batch,preferMotion=false){
+  function openDesignIntake(batch){
     if(!globalThis.DesignIntake)return;
     if(!designIntake)designIntake=new DesignIntake($('ds-design-intake'),api,useDesignIntake);
-    void designIntake.open(batch,preferMotion);
+    void designIntake.open(batch);
+  }
+  function openMotionIntake(){
+    if(!globalThis.DesignIntake)return;
+    if(!motionIntake)motionIntake=new DesignIntake($('ds-motion-intake'),api,useDesignIntake);
+    void motionIntake.open();
   }
   $('ds-design-intake-open').onclick=()=>openDesignIntake();
   function openDae(options){
-    if(!daePanel)daePanel=new DaeAuthoring($('ds-dae'),api,()=>openDesignIntake(null,true));
+    if(!daePanel)daePanel=new DaeAuthoring($('ds-dae'),api,openMotionIntake);
     daePanel.open(options);
   }
   $('ds-dae-open').onclick=()=>openDae();

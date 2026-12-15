@@ -28,9 +28,15 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-ev
 #model{cursor:grab;touch-action:none;pointer-events:auto}#model:active{cursor:grabbing}#grid{mask-image:linear-gradient(transparent 12%,black 84%)}
 .readout{position:absolute;top:24px;left:26px;pointer-events:none;max-width:24%;text-shadow:0 1px 5px white}
 #phase{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}.readout h2{font-size:23px;margin:8px 0;display:flex;align-items:center;gap:9px}
-#axis{font-size:22px;color:#bd4d09}#change{font-size:20px;color:#b44906;font-weight:650;font-variant-numeric:tabular-nums}
+#axis{font-size:22px;color:#bd4d09}
 #motionState{margin-left:10px;color:#536d7a;font-size:13px}
-#hint{margin-top:12px;max-width:215px;color:#3e5968;line-height:1.8}
+.readings{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:12px;align-items:end;
+  font-size:12px;font-variant-numeric:tabular-nums;color:#4a6373;white-space:nowrap}
+.readings span{display:grid;gap:2px}
+.readings strong,.readings output{font-size:16px;font-weight:650;color:#264858}
+.readings .increment{color:#b44906}.readings .position{color:#00655f}
+.readout .readings{width:clamp(218px,22vw,285px)}
+#hint{margin-top:10px;max-width:275px;color:#3e5968;line-height:1.65}
 .tools{position:absolute;right:18px;top:18px;gap:5px;flex-direction:column;align-items:flex-end}.tools button,.square{padding:9px}.tools button{background:#ffffffde;box-shadow:0 1px 3px #183c4410}
 #viewLabel{font-size:12px}
 .tools button:hover,.tools button[aria-pressed=true]{background:#dcf5f3;color:var(--accent)}
@@ -102,6 +108,52 @@ body[data-workbench].editing #stage{height:clamp(350px,calc(100svh - 85px),760px
   #locateBar{justify-content:center;padding:6px}#partViews button{padding:5px 8px}
 }
 #assign,#compareOwner{padding:8px 12px}
+#jointParameters{padding:7px 12px;color:var(--accent);font-size:13px;background:#f1faf8;border-color:#b9dcd6}
+#jointParameters:hover{background:#dff5ee}
+#parameterPanel{min-width:0;display:flex;flex-direction:column;gap:13px;padding:18px;border-left:1px solid var(--line)}
+#parameterPanel h2{font-size:18px}
+#parameterPanel p{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#parameterPanel .inline{justify-content:space-between;gap:6px;flex-wrap:wrap}
+#parameterPanel .actions{margin-top:auto;align-self:stretch;gap:8px}
+#parameterPanel button{padding:9px 11px;font-size:13px}
+#parameterPanel .quiet{background:transparent;color:var(--accent);border:0;padding:4px 3px;font-weight:550}
+#parameterPanel select,#parameterPanel input[type=number]{width:100%;min-width:0;border:1px solid #b8cbd4;border-radius:7px;padding:8px 9px;font-variant-numeric:tabular-nums}
+#parameterPanel select{font-size:14px}
+#parameterPanel select:disabled,#parameterPanel input:read-only:not([type=range]){background:#f2f5f7;color:#4c6473}
+#parameterPanel input[aria-invalid=true]{border-color:#c54714;background:#fff6f0}
+#paramFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#paramFields label{font-size:13px;color:#354f60;display:grid;gap:5px}
+#paramFields input{font-size:15px;color:#153744}
+#paramEvidence{font-size:12px;background:#eef4f7;color:#36596b;padding:4px 8px;border-radius:6px}
+#paramSource{margin-top:6px}
+#paramTrial{background:#edf8f6;border-radius:10px;padding:10px 12px;font-size:13px;color:#215751}
+#paramTrial .readings{gap:6px}
+#paramTrial .readings strong,#paramTrial .readings output{font-size:clamp(12px,1.18vw,16px)}
+#paramRoute{font-size:12px;font-variant-numeric:tabular-nums}
+#paramSeek{width:100%;cursor:pointer;accent-color:var(--accent);margin:8px 0 0}
+#paramTrial .extremes{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-variant-numeric:tabular-nums}
+#paramTrial .trialButtons{margin-top:7px}
+#parameterPanel #paramPlay{background:white;border-color:#bedfd9;color:var(--accent);padding:6px 10px}
+#paramError{color:#a13c0e}
+#paramSave{flex:1}
+body.tuning .workarea{grid-template-columns:minmax(0,1fr) clamp(315px,32%,385px)}
+body.tuning .legend{display:flex}
+body.tuning .mouse{display:none}
+body.tuning #stage{height:clamp(365px,calc(100svh - 48px),760px);flex:1 0 auto}
+@media(max-height:680px),(max-width:880px){
+  #parameterPanel{gap:9px;padding:13px}
+  #paramFields{gap:7px 10px}
+  #parameterPanel input[type=number],#parameterPanel select{padding:6px 8px}
+}
+@media(max-width:730px){
+  body.tuning .workarea{grid-template-columns:1fr}
+  body[data-workbench].tuning #stage,body.tuning #stage{height:clamp(215px,36svh,340px)}
+  #parameterPanel{border:0;border-top:1px solid var(--line)}
+  #jointParameters{padding:7px;font-size:12px}#jointParameters svg{display:none}
+}
+@media(max-width:455px){
+  #player .controls{flex-wrap:wrap}#player #seek{flex-basis:32%}#jointParameters{margin-left:auto}
+}
 #proposalButtons,#partsBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px}
 #partsBar select{max-width:50%}
 @media(max-width:920px){body[data-workbench] .heading{align-items:flex-start;flex-direction:column}
@@ -136,6 +188,22 @@ body[data-workbench] #comment{width:min(460px,92vw)}
   body[data-workbench] .switch{grid-template-columns:repeat(3,minmax(0,1fr))}
   body[data-workbench] .switch button:first-child{grid-column:1/-1}
 }
+@media(max-width:920px){
+  .readings{gap:7px}
+  .readings strong,.readings output{font-size:14px}
+}
+@media(max-width:670px){
+  .readout .readings{width:100%;min-width:min(196px,56vw);margin-top:3px}
+  .readings strong,.readings output{font-size:13px}
+}
+@media(max-width:460px){
+  .readings{gap:4px;font-size:11px}
+  .readout .readings strong{font-size:12px}
+}
+@media(max-height:665px) and (min-width:671px){
+  .readout{top:14px;max-width:28%}.readout h2{margin:5px 0}
+  #hint,#basis{font-size:12px;line-height:1.5;margin-top:7px}
+}
 </style>
 </head>
 <body>
@@ -166,9 +234,13 @@ body[data-workbench] #comment{width:min(460px,92vw)}
       <canvas id="model" aria-label="三维模型，可拖动旋转视角"></canvas>
       <canvas id="marks" aria-hidden="true"></canvas>
       <div class="readout">
-        <div id="phase"></div>
+        <div><span id="phase"></span><span id="motionState"></span></div>
         <h2><span id="axis"></span><span id="label"></span></h2>
-        <span id="change" title="相对初始位置的变化"></span><span id="motionState"></span>
+        <div class="readings" id="motionReadings" aria-live="off">
+          <span>初始<strong id="initialReading"></strong></span>
+          <span>增量<strong id="change" class="increment"></strong></span>
+          <span>当前<strong id="currentReading" class="position"></strong></span>
+        </div>
         <p id="hint"></p>
         <p id="basis"></p>
       </div>
@@ -195,6 +267,33 @@ body[data-workbench] #comment{width:min(460px,92vw)}
       <p id="partStatus" role="status"></p>
       <div class="actions"><button id="cancelEdit">取消</button><button id="applyEdit" class="primary">生成新版预览</button></div>
     </aside>
+    <aside id="parameterPanel" aria-labelledby="parameterTitle" hidden>
+      <div class="inline"><h2 id="parameterTitle">关节参数</h2><span id="paramEvidence"></span></div>
+      <div>
+        <select id="parameterAxis" aria-label="选择运动轴"></select>
+        <p id="paramSource"></p>
+      </div>
+      <div id="paramFields">
+        <label><span id="paramMinLabel">下限</span><input type="number" step="any" required id="paramMin"></label>
+        <label><span id="paramMaxLabel">上限</span><input type="number" step="any" required id="paramMax"></label>
+        <label><span id="paramInitLabel">初始角度</span><input type="number" step="any" required id="paramInit"></label>
+        <label><span id="paramDeltaLabel">演示增量</span><input type="number" step="any" required id="paramDelta"></label>
+      </div>
+      <p id="paramHelp"></p>
+      <div id="paramTrial">
+        <div class="readings" aria-live="off">
+          <span>初始<strong id="paramInitial"></strong></span>
+          <span>增量<strong id="paramChange" class="increment"></strong></span>
+          <span>当前<output id="paramPosition" class="position" aria-live="off" aria-label="当前试动位置"></output></span>
+        </div>
+        <input type="range" id="paramSeek" step="any" aria-label="拖动试动位置">
+        <div class="extremes"><span id="paramLo"></span><span id="paramHi"></span></div>
+        <div class="inline trialButtons"><button id="paramPlay">试动一次</button><span id="paramRoute"></span><button id="paramHome" class="quiet">回到初态</button></div>
+      </div>
+      <p id="paramError" role="alert" hidden></p>
+      <div class="inline"><p id="paramNotice"></p><button id="paramReset" class="quiet">还原参数</button></div>
+      <div class="actions"><button id="paramCancel">取消</button><button id="paramSave" class="primary" disabled>生成新版预览</button></div>
+    </aside>
     </div>
     <div id="partsBar" hidden></div>
     <div class="player" id="player">
@@ -204,6 +303,7 @@ body[data-workbench] #comment{width:min(460px,92vw)}
         <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度">
         <output id="time"></output>
         <select id="speed" aria-label="播放速度"><option value=".5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option></select>
+        <button id="jointParameters" hidden aria-controls="parameterPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>关节参数</button>
       </div>
       <div class="switch" id="clips" role="group" aria-label="连播或单轴重放"></div>
       <div id="variants" class="group" hidden></div>
@@ -234,6 +334,7 @@ body[data-workbench] #comment{width:min(460px,92vw)}
 'use strict';
 __VIEWER_JS__
 __PLAYER_JS__
+__PARAMETERS_JS__
 </script>
 </body>
 </html>

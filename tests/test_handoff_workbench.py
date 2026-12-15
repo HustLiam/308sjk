@@ -162,12 +162,33 @@ def test_old_gripper_creation_button_cannot_add_geometry(bench):
     assert result['revision'] == 1 and _get(bench, result, 0) == before
 
 
-def test_step_whole_motion_is_pending_and_optional_wrist_keeps_manual_edits(bench, cad, monkeypatch):
-    from src.agent.scene_agent import handoff_step
+@pytest.mark.parametrize('options', [
+    dict(path='arm.STEP'), dict(path='arm.StP '), dict(example='arm'),
+    dict(path='arm.dae', joint_path='reference.step'),
+])
+def test_new_motion_projects_reject_cad_before_creating_a_job(bench, options):
+    with pytest.raises(SceneWebError, match='静态 DAE'):
+        submit(bench, 'dae-start', options)
+    assert not (bench.root/'dae-authoring').exists()
+
+
+def test_archived_step_preview_and_optional_wrist_keep_manual_edits(bench, cad, monkeypatch):
+    from src.agent.scene_agent import handoff_step, handoff_workbench as jobs
 
     path, _ = cad
     monkeypatch.setattr(handoff_step, '_installation', lambda _: _reference())
-    initial = _run(bench, path=str(path))
+    # Seed a historical job directly. The B intake no longer accepts STEP.
+    ident = 'b'*32
+    folder = bench.root/'dae-authoring'/ident
+    raw, root = handoff_step.stage_step(folder, path)
+    write_json(folder/'input-index.json', raw)
+    source, summary = handoff_step.complete_motion(raw)
+    resources, _ = jobs.load_devices(root, source['devices'])
+    record = dict(id=ident, root='input', revision=0, versions=[], phase='pending', nodes=[],
+                  inputs={'example':'arm'}, source_hashes={k:i['sha256'] for k,i in resources.records.items()})
+    jobs._write_version(folder, record, source, root, '', summary)
+    write_json(folder/'state.json', record)
+    initial = state(bench, ident)
     assert initial['phase'] == 'pending', initial['message']
     assert b'simulation_tip' in _get(bench, initial, 0)
     assert b'simulation_tip' not in _get(bench, initial, 1)
@@ -207,7 +228,10 @@ def test_explicit_assignment_feedback_uses_model_and_waits_for_confirmation(benc
     assert 'workpiece' in read_json(_path(bench, changed)/'index.json')['joints'][0]['followers']
 
 
-def test_static_through_feedback_and_explicit_confirmation(bench, tmp_path):
+def test_static_through_feedback_and_explicit_confirmation(bench, tmp_path, monkeypatch):
+    # Exercise the explicit trial path for a source without usable circular profiles.
+    from src.agent.scene_agent import dae_joint_evidence
+    monkeypatch.setattr(dae_joint_evidence, '_rings', lambda *args: [])
     _, src = stage_input(tmp_path/'fixture', example='static')
     file = src/'dae_lib/turntable.dae'
     static = file.read_bytes()
@@ -253,6 +277,44 @@ def test_conflicts_preserve_current_draft_and_reject_old_tabs(bench):
         artifact(bench, {'id':[v1['id']], 'revision':['1'], 'file':['../../state.json']}, page=False)
     with pytest.raises(SceneWebError):
         state(bench, '../')
+
+
+def test_static_numeric_request_and_agent_replan_keep_separate_drafts(bench, monkeypatch, tmp_path):
+    old = _run(bench, example='linkage', request='J2 限位 -30 到 30 度，初始角度 5 度，演示 10 度')
+    assert old['phase'] == 'pending', old['message']
+    first = read_json(_path(bench, old)/'index.json')
+    assert first['joints'][1]['limits'] == [-30, 30]
+    assert first['joints'][1]['q_init'] == 5 and first['checks'][1]['delta'] == 10
+    original = _get(bench, old, 0)
+    motion = tmp_path/'kinematic.dae'
+    motion.write_bytes(original)
+    refused = _run(bench, path=str(motion))
+    assert refused['phase'] == 'failed' and '已包含运动学' in refused['message']
+    assert not refused['versions']
+
+    args = dict(feedback='复核主动件和随动归属', edit={'kind':'replan'}, force_agent=True)
+    calls = []
+
+    class Model:
+        def chat_completions(self, payload):
+            calls.append(json.loads(payload['messages'][1]['content']))
+            reply = {'joints':[dict(device='device_01', candidate=f'J{i}') for i in range(1,5)]}
+            if len(calls) > 1:
+                reply = {'status':'consistent'}
+            return {'choices':[{'message':{'content': json.dumps(reply)}}]}
+
+    monkeypatch.setattr(bench, '_review_client', Model)
+    blocked = _run(bench, 'revise', old, **args)
+    assert blocked['revision'] == 1 and not calls
+    new = _run(bench, 'revise', old, use_agent=True, **args)
+    assert new['revision'] == 2 and new['phase'] == 'pending', new['message']
+    assert len(calls) == 2 and calls[1]['checks_passed'] == 4
+    assert _get(bench, old, 0) == original
+    assert read_json(_path(bench, new)/'index.json')['joints'][1]['q_init'] == 0
+    assert not any(v['confirmed'] for v in new['versions'])
+    write_json(_path(bench, new).parent/'input-index.json', {})
+    changed = _run(bench, 'revise', new, use_agent=True, **args)
+    assert '原始资料校验失败' in changed['message'] and len(calls) == 2
 
 
 def test_staged_source_changes_require_a_new_import(bench):

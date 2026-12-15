@@ -1,7 +1,8 @@
-"""Workbench B: retain CAD once, version the proposed motion, confirm a specific replay."""
+"""Workbench B: snapshot static DAE once, version the proposed motion, confirm a specific replay."""
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import time
 import uuid
@@ -9,7 +10,7 @@ import zipfile
 
 from .assembly_handoff import build_handoff
 from .common import confined, read_json, write_json
-from .handoff_motion import load_devices, require
+from .handoff_motion import joints_of, load_devices, require
 from .handoff_preview import _project, build_motion_preview, reviewable
 from .handoff_review import apply_decisions, motion_variants, prepare_review
 from .handoff_review_page import workbench_page, write_review_page
@@ -40,6 +41,7 @@ def _public(record):
         result['elapsed_seconds'] = max(0, int(time.time() - started))
     result.pop('root', None)
     result.pop('source_hashes', None)
+    result.pop('input_digest', None)
     for version in result['versions']:
         version.pop('assets', None)
         version.pop('variants', None)
@@ -77,7 +79,7 @@ def artifact(workbench, query, *, page):
         directory = confined(folder, str(revision))
         sheet = read_json(directory/'review.json')
         try:
-            return workbench_page(directory/'review.html', sheet['proposal_digest'], mode), None
+            return workbench_page(directory/'review.html', sheet, mode), None
         except ValueError as error:
             raise SceneWebError(str(error), 409) from error
     path = confined(folder, asset['path'])
@@ -108,6 +110,13 @@ def _explain(source, preview):
     details = source['source']
     if details.get('motion_proposal'):
         preview['proposal'] = details['motion_proposal']
+    if details.get('motion_proposal', {}).get('kind') == 'static_dae':
+        by_joint = {(row['device'], row['id']): row for row in source['joints']}
+        for variant in preview['variants']:
+            for axis in variant['axes']:
+                row = by_joint.get((axis['device'], axis['joint']), {})
+                axis['basis'] = row.get('evidence', '')
+                axis['child'] = row.get('child')
     if details.get('motion_proposal', {}).get('kind') == 'st010_1a':
         for variant in preview['variants']:
             for axis in variant['axes']:
@@ -143,15 +152,25 @@ def _explain(source, preview):
 
 
 def _edit(source, root, edit, workbench, data):
-    from .handoff_feedback import _fixed_overrides, _observe, _part_owner, propose_missing
-    from .handoff_step import add_tip, complete_motion, omit_tip, propose_axis
+    from .handoff_feedback import _fixed_overrides, _observe, _part_owner, propose_missing, revise_parameters
 
     require(isinstance(edit, dict), '无效的修订请求。')
     kind = edit.get('kind')
+    if kind == 'parameters':
+        require(all(data.get(k) == edit.get(k) for k in ('device', 'joint')),
+                '关节参数与所选设备或轴不一致，请重新打开预览。')
+        return revise_parameters(source, root, edit)
+    if kind in ('tip', 'omit_tip') or (kind == 'suggest' and source['source'].get('kind') == 'step_motion'):
+        # Existing revisions already contain DAE snapshots. Do not re-import CAD.
+        require(source['source'].get('kind') == 'step_motion', '新任务仅可使用 A 交付的现有零件。')
+        from .handoff_step import add_tip, complete_motion, omit_tip, propose_axis
     if kind == 'tip':
         return add_tip(source)
     if kind == 'omit_tip':
-        return omit_tip(source)
+        design, summary = omit_tip(source)
+        edits = design['source'].get('parameter_edits', [])
+        edits[:] = [item for item in edits if item['joint'] != 'J6']
+        return design, summary
     if kind == 'gripper':
         raise SceneWebError('请由 A 侧提供带夹爪的装配模型，导入后在 B 侧设置夹爪跟随 J6。')
     if kind == 'suggest':
@@ -202,18 +221,23 @@ def _progress(folder, record, message):
         write_json(folder / 'state.json', record)
 
 
-def _write_version(folder, record, source, root, feedback, summary, *, focus=None, notice='', example=None):
+def _write_version(folder, record, source, root, feedback, summary, *, focus=None, notice='', example=None, prepared=None):
     revision = record['revision'] + 1
     target = folder / str(revision)
     if source.get('format') == 'robotcell.step_baseline/1' and source.get('joints'):
         _progress(folder, record, f"正在向 {len(source['devices'])} 台设备的装配中写入 {len(source['joints'])} 个运动副，并回读 DAE…")
-    sheet = example['sheet'] if example else prepare_review(source, root, feedback=feedback)
+    if prepared:
+        sheet, preview, drafts = prepared
+    else:
+        sheet = example['sheet'] if example else prepare_review(source, root, feedback=feedback)
     with TemporaryDirectory(dir=folder, prefix='.preview-') as tmp:
         stage = Path(tmp) / 'review'
         stage.mkdir()
         write_json(stage / 'index.json', source)
         write_json(stage / 'review.json', sheet)
-        if example:
+        if prepared:
+            drafts.rename(stage/'drafts')
+        elif example:
             from .rail_exercise import DRAFT
             preview = example['preview']
             draft = stage/'drafts/1'/DRAFT
@@ -276,6 +300,50 @@ def _rail_example(data):
     return data.get('example') == 'rail' and not any(data.get(k) for k in ('path', 'joint_path', 'request'))
 
 
+def _infer_version(workbench, folder, record, source, root, text, use_agent, *, replan=False):
+    """Publish only the verified draft. Failed attempts never become revisions."""
+    from .dae_motion_agent import infer_motion
+
+    def progress(message):
+        _progress(folder, record, message)
+
+    with TemporaryDirectory(dir=folder, prefix='.planning-') as tmp:
+        prepared = None
+        applied = notice = ''
+
+        def verify(plan):
+            nonlocal prepared, applied, notice
+            from .handoff_feedback import revise_source
+            applied = notice = ''
+            # A model can propose topology. Only the local parser can change quantities.
+            local = plan['source']['motion_proposal']['method'] == 'geometry'
+            numeric = re.search(r'限位|初始|反向|反转|轴向改|轴心\s*[(（]|\d\s*(?:度|°|毫米|mm|deg)', text, re.I)
+            if text and (numeric or (local and not use_agent and re.search(r'跟随|跟着|归属|带动|改为固定|不动|一起转|夹爪', text))):
+                try:
+                    revised, applied = revise_source(plan, root, text)
+                    plan.update(revised)
+                except ValueError as exc:
+                    notice = f'已保留试动提案，文字调整尚未应用。{exc}'
+            progress('正在写入候选运动链，回读 DAE 并用 MuJoCo 检查随动与复位…')
+            sheet = prepare_review(plan, root, feedback=text)
+            drafts = Path(tmp)/uuid.uuid4().hex
+            preview = build_motion_preview(sheet, plan, root, drafts=drafts, progress=progress)
+            variant = next((v for v in preview['variants'] if reviewable(v)), None)
+            if not variant:
+                detail = next((v['error'] for v in preview['variants'] if v['error']), '')
+                raise ValueError(detail or '有运动轴缺少可见的随动零件或独立试动。')
+            require(len(variant['axes']) == len(plan['joints']), '未能逐轴回读全部运动副。')
+            prepared = sheet, preview, drafts
+            return dict(variant, meshes=variant.get('meshes', preview['meshes']))
+
+        design, label = infer_motion(source, root, text, client=workbench._review_client() if use_agent else None,
+                                     progress=progress, verify=verify)
+        if replan:
+            require(design['source']['motion_proposal']['method'] == 'agent', label + ' 已保留原版本。')
+        summary = f'{label} · {len(design["joints"])} 个运动副 · {len(design["pairs"])} 处固定安装。仿真参数待确认。' + applied
+        _write_version(folder, record, design, root, text, summary, prepared=prepared, notice=notice)
+
+
 def _start(workbench, folder, record, data):
     from .handoff_input import stage_input
     from .st010_motion import matches, propose
@@ -294,24 +362,24 @@ def _start(workbench, folder, record, data):
                            'ST010 导轨练习 · 滑台移动 100 mm', example=sample)
             return
         _progress(folder, record, '样例预览不可用或资料已变化，正在从公开 AML 重新生成导轨练习…')
-    if example == 'arm' or (not example and Path(path).suffix.lower() in ('.step', '.stp')):
-        from .handoff_step import stage_step
-        if example == 'arm':
-            path = Path(__file__).resolve().parents[3] / '机械臂1.STEP'
-        source, root = stage_step(folder, path, data.get('joint_path'))
-    else:
-        source, root = stage_input(folder, path=path, example=example, joint_path=data.get('joint_path') or '')
+    if example == 'linkage':
+        require(not path, '内置样件与外部 DAE 只能选择一种。')
+        path = Path(__file__).resolve().parents[3]/'examples/robotcell/static_linkage/arm.dae'
+        example = ''
+    source, root = stage_input(folder, path=path, example=example, joint_path=data.get('joint_path') or '')
     root = Path(root).resolve()
     record['root'] = root.relative_to(folder.resolve()).as_posix()
     if example == 'rail':
         _progress(folder, record, '正在读取导轨组件和运动关系，准备电缆随动对照…')
     resources, scenes = load_devices(root, source['devices'])
+    if not example:
+        require(source['source'].get('kind') != 'step_motion', '请使用 A 交付的静态 DAE 或装配索引。')
+        require(not joints_of(scenes), '输入已包含运动学。请转至设备场景装配，或向 B 提供静态 DAE。')
     record['source_hashes'] = {name: info['sha256'] for name, info in resources.records.items()}
-    if source['source'].get('kind') == 'step_motion' and source['source'].get('tip'):
-        record['source_hashes']['dae_lib/step-tip.dae'] = sha256((root/'dae_lib/step-tip.dae').read_bytes()).hexdigest()
     record['nodes'] = list(dict.fromkeys(n.get('name') or n['source_id'] for group in scenes.values()
                                        for n in group.values() if n['source_id']))[:80]
     write_json(folder/'input-index.json', source)
+    record['input_digest'] = sha256((folder/'input-index.json').read_bytes()).hexdigest()
     text = (data.get('request') or '').strip()
     summary = '原始装配和运动资料'
     if not source.get('checks'):
@@ -326,12 +394,14 @@ def _start(workbench, folder, record, data):
             summary = 'ST010 · 6 台设备 · 17 个运动副 · 2 处固定安装'
         except (OSError, ValueError) as exc:
             notice = f'同源运动资料未通过核对，保留静态装配。{exc}'
-    # A known, independently matched wrist can be demonstrated even when the
-    # STEP has no output body. Keep the original five-axis input and never
-    # turn a proposed marker into a confirmed tool or a new CAD component.
-    if source['source'].get('kind') == 'step_motion' and source['source'].get('tip') and not text:
-        from .handoff_step import complete_motion
-        source, summary = complete_motion(source)
+    if not notice and not source.get('checks') and not source.get('joints'):
+        try:
+            _infer_version(workbench, folder, record, source, root, text, data.get('use_agent') is True)
+            return
+        except ValueError as exc:
+            notice = str(exc)
+            if text and not data.get('use_agent'):
+                notice = ''  # Allow an explicit local one-axis instruction on ambiguous geometry.
     if text and not notice:
         try:
             source, summary = _feedback(_select(source), root, text, workbench, data)
@@ -369,6 +439,20 @@ def _revise(workbench, folder, record, data):
         source = _project(source, sheet['candidates'], choices)
     text = data['feedback'].strip()
     edit = data.get('edit')
+    if isinstance(edit, dict) and edit.get('kind') == 'replan':
+        require(data.get('use_agent') is True and data.get('force_agent') is True,
+                '请明确选择由 Agent 重新提案。')
+        require(source['source'].get('motion_proposal', {}).get('kind') == 'static_dae',
+                '仅静态 DAE 自动提案可重新规划。')
+        snapshot = folder/'input-index.json'
+        require(record.get('input_digest') == sha256(snapshot.read_bytes()).hexdigest(),
+                '原始资料校验失败，请重新导入。')
+        _infer_version(workbench, folder, record, read_json(snapshot), root, text, True, replan=True)
+        return
+    if (version['static'] and source['source'].get('kind') != 'step_motion'
+            and data.get('use_agent') is True and (not edit or isinstance(edit, dict) and edit.get('kind') == 'suggest')):
+        _infer_version(workbench, folder, record, source, root, text, True)
+        return
     if edit:
         proposed, summary = _edit(source, root, edit, workbench, data)
     else:
@@ -424,6 +508,9 @@ def submit(workbench, action, data):
     """Use the workbench executor. A stale tab can never publish a newer draft."""
     if action not in ('dae-start', 'dae-revise', 'dae-confirm'):
         raise SceneWebError('未知运动学操作。', 404)
+    if action == 'dae-start' and (data.get('example') == 'arm' or any(
+            str(data.get(k) or '').lower().strip().endswith(('.step', '.stp')) for k in ('path', 'joint_path'))):
+        raise SceneWebError('请先由 A 将 CAD 转为分件静态 DAE，B 接收 .dae 或装配 index.json。')
     for key in ('path', 'joint_path', 'feedback', 'request', 'device', 'joint', 'example'):
         value = data.get(key, '')
         if value is not None and (not isinstance(value, str) or len(value) > 12000):

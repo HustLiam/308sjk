@@ -4,6 +4,8 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import threading
 
 import pytest
@@ -15,6 +17,67 @@ from src.agent.scene_agent import design_intake as intake
 
 def uploaded(name, content, category, role):
     return {'name': name, 'size': len(content), 'category': category, 'role': role}
+
+
+def test_motion_import_filters_cad_and_keeps_general_step_preview_separate():
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node is required for design intake UI checks')
+    script = r"""
+    const assert=require('node:assert/strict'), vm=require('node:vm'), fs=require('node:fs');
+    const element=()=>({
+      children:[], setAttribute(){}, before(){}, focus(){},
+      append(...items){this.children.push(...items);},
+      replaceChildren(){this.children=[];},
+      add(item){this.children.push(item);this.value??=item.value;}
+    });
+    const env={document:{createElement:element},Option:class {
+      constructor(text,value){this.text=text;this.value=value;}
+    }};
+    vm.runInNewContext(fs.readFileSync('src/agent/web_ui/design_intake.js','utf8'),env);
+    const geometry={},kinematics={},fields={};
+    const groups=[geometry,kinematics].map((input,i)=>({
+      dataset:{designRole:i?'kinematics':'geometry'},
+      querySelector:element,querySelectorAll:()=>[input]
+    }));
+    const form={querySelectorAll:()=>groups,querySelector:()=>null};
+    const dialog={id:'ds-motion-intake',addEventListener(){},
+      querySelector:key=>key.endsWith('-form')?form:fields[key]??=element()};
+    const targets=[];
+    const intake=new env.DesignIntake(dialog,assert.fail,source=>targets.push(source));
+    const select=(input,...names)=>{
+      input.files=names.map(name=>({webkitRelativePath:name,name:name.split('/').at(-1),size:20}));
+      input.onchange();
+    };
+    select(geometry,'arm.step','arm.STP','mesh.stl');
+    assert.equal(intake.field('submit').disabled,true);
+    assert.match(intake.field('error').textContent,/已略过 3/);
+    select(kinematics,'old.json');
+    select(kinematics,'joints.json');
+    assert.equal(intake.field('submit').disabled,true);
+    select(geometry,'cell/index.json','cell/dae_lib/A.DAE','cell/main.dae','cell/part.step');
+    assert.equal(intake.field('submit').disabled,false);
+    const {entries,request}=intake.selection();
+    assert.equal(request,'');
+    assert.deepEqual(Array.from(entries,e=>e.name),['cell/index.json','cell/dae_lib/A.DAE','cell/main.dae','joints.json']);
+    const items=Array.from(entries,(e,index)=>({...e,index,state:'saved'}));
+    const step={name:'line.step',index:4};
+    intake.renderBatch({status:'saved',items,handoff:{dae:items.slice(1,3),references:[items[0],items[3]],step:[step]}});
+    const [sources,use]=intake.field('handoff').children;
+    assert.deepEqual(sources.children.map(o=>o.text),items.slice(0,3).map(i=>i.name));
+    sources.value='2';use.onclick();
+    assert.equal(targets[0].type,'motion');
+    assert.equal(targets[0].items[0].name,'cell/main.dae');
+    const host=element();
+    intake.motionOnly=false;
+    intake.renderHandoff({items:[step],handoff:{step:[step]}},host);
+    assert.equal(host.children[0].children.length,1);
+    host.children[1].onclick();
+    assert.equal(targets[1].type,'step');
+    """
+    result = subprocess.run([node, '-e', script], cwd=Path(__file__).resolve().parents[1],
+                            text=True, encoding='utf-8', capture_output=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_design_intake_keeps_relative_resources_roles_and_originals(tmp_path):
