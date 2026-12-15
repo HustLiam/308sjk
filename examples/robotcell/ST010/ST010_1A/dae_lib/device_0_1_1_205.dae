@@ -1,0 +1,68 @@
+<?xml version='1.0' encoding='utf-8'?>
+<COLLADA xmlns="http://www.collada.org/2008/03/COLLADASchema" version="1.5.0">
+  <asset>
+    <created>1970-01-01T00:00:00Z</created>
+    <modified>1970-01-01T00:00:00Z</modified>
+    <unit meter="1" name="meter" />
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <library_visual_scenes>
+    <visual_scene id="active">
+      <node id="device_root" name="010GES191">
+        <node id="link_1" name="KL001_KL1500_3.1">
+          <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+          <node id="link_1_1" name="KL002_Kabel_Base">
+            <matrix>-1 0 0 -1.3527400493620001 0 -1 0 0 0 0 1 0.057000000029802003 0 0 0 1</matrix>
+            <node id="link_1_1_1" name="G050_KL1500-3_CableBase_5F5F5F">
+              <matrix>-1 0 0 -0.86820799112309999 0 -1 0 0 0 0 1 0.44999998807907005 0 0 0 1</matrix>
+              <instance_node url="parts/part_0_1_1_208.dae#part_root" />
+            </node>
+            <node id="link_1_1_2" name="KL008_Base">
+              <matrix>-1 0 0 -1.3527400493620001 0 -1 0 0 0 0 1 0.017999999225140003 0 0 0 1</matrix>
+              <node id="link_1_1_2_1" name="KL013_KL1500">
+                <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+                <node id="link_1_1_2_1_1" name="G051_KL1500_5F5F5F">
+                  <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_211.dae#part_root" />
+                </node>
+                <node id="link_1_1_2_1_2" name="G052_KL1500_D2D2FF">
+                  <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_212.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_2_2" name="KL014_Prismatic.1_Schlitten">
+                <matrix>1 0 0 -7.1878299713129996 0 1 0 0 0 0 1 -1.605826582818e-15 0 0 0 1</matrix>
+                <node id="link_1_1_2_2_1" name="KL016_Schlitten">
+                  <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+                  <node id="link_1_1_2_2_1_1" name="G053_KL1500-3_Schlitten_FF8000">
+                    <matrix>1 0 0 4.1097297668459998 0 1 0 0 0 0 1 0.43200001120567 0 0 0 1</matrix>
+                    <instance_node url="parts/part_0_1_1_215.dae#part_root" />
+                  </node>
+                  <node id="link_1_1_2_2_1_2" name="G054_KL1500-3_Konsole_500mm_D2D2FF">
+                    <matrix>-1 0 0 4.1097297668459998 0 -1 0 0 0 0 1 0.43200001120567 0 0 0 1</matrix>
+                    <instance_node url="parts/part_0_1_1_216.dae#part_root" />
+                  </node>
+                </node>
+                <node id="link_1_1_2_2_2" name="G055_KL1500-3_Cable_5F5F5F">
+                  <matrix>1 0 0 4.1097297668459998 0 1 0 1.3642420526589999e-15 0 0 1 0.43200001120567 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_217.dae#part_root" />
+                </node>
+              </node>
+            </node>
+          </node>
+          <node id="link_1_2" name="G056_hor_Anschlussplatte_FF8080">
+            <matrix>1 0 0 -5.4359998702999999 0 1 0 0.0020000000949949998 0 0 1 0.078000001609324993 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_218.dae#part_root" />
+          </node>
+          <node id="link_1_3" name="G057_ver_Anschlussplatte_FF8080">
+            <matrix>1 0 0 -7.1999998092649999 0 1 0 0 0 0 1 0.075999997556210008 0 0 0 1</matrix>
+            <instance_node url="parts/part_0_1_1_219.dae#part_root" />
+          </node>
+        </node>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#active" />
+  </scene>
+</COLLADA>

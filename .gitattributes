@@ -1,0 +1,7 @@
+# The public installation profile checks these exact DAE file bytes on disk.
+# Keep the verified line endings even when the checkout defaults to LF.
+AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/KR240R2700prime_2_Product.dae text eol=crlf
+AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/KR210R2700prime_KRxxxRultra.6_2_Rep.dae text eol=crlf
+AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/JA01732_REV02_Product.dae text eol=crlf
+AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/F16500000115199800458_001_458_walther.1_Rep.dae text eol=crlf
+AML_RobotCell_en_public/AML_RobotCell_en/dae_lib/F16500000115199800459_001_459_walther.1_Rep.dae text eol=crlf

@@ -1,0 +1,512 @@
+<?xml version='1.0' encoding='utf-8'?>
+<COLLADA xmlns="http://www.collada.org/2008/03/COLLADASchema" version="1.5.0">
+  <asset>
+    <created>1970-01-01T00:00:00Z</created>
+    <modified>1970-01-01T00:00:00Z</modified>
+    <unit meter="1" name="meter" />
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <library_visual_scenes>
+    <visual_scene id="active">
+      <node id="device_root" name="010GRF141">
+        <node id="link_1" name="GR001_greifer_141_layout_kin">
+          <matrix>1 2.7755575615629998e-16 2.22044604925e-16 4.5474735088649992e-16 -2.7755575615629998e-16 1 -2.7755575615629998e-17 6.8212102632970004e-16 -2.22044604925e-16 2.7755575615629937e-17 1 0 0 0 0 1</matrix>
+          <node id="link_1_1" name="GR002_greifer_141_layout_Festanteile">
+            <matrix>1 0 0 -2.273736754432e-15 0 1 5.5511151231259996e-17 -2.046363078989e-15 0 -5.5511151231259996e-17 1 4.5474735088650002e-15 0 0 0 1</matrix>
+            <node id="link_1_1_1" name="GR004_greifer_141_layout_Festanteile">
+              <matrix>1 0 0 -9.0949470177290006e-16 0 1 5.5511151231259996e-17 2.2737367544320002e-16 0 -5.5511151231259996e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+              <node id="link_1_1_1_1" name="GR007_einweiser_53_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_1_1" name="G058_einweiser_53_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_225.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_1_2" name="G059_einweiser_53_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_226.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_1_3" name="G060_einweiser_53_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_227.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_1_4" name="G061_einweiser_53_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_228.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_1_5" name="G062_einweiser_53_fa_808000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_229.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_2" name="GR010_rahmen_01_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_2_1" name="G063_rahmen_01_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_231.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_2_2" name="G064_rahmen_01_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_232.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_2_3" name="G065_rahmen_01_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_233.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_2_4" name="G066_rahmen_01_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_234.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_2_5" name="G067_rahmen_01_fa_000000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_235.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_3" name="GR013_stift_11_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_3_1" name="G068_stift_11_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_237.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_3_2" name="G069_stift_11_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_238.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_3_3" name="G070_stift_11_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_239.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_3_4" name="G071_stift_11_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_240.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_3_5" name="G072_stift_11_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_241.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_3_6" name="G073_stift_11_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_242.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_4" name="GR016_stift_12_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_4_1" name="G074_stift_12_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_244.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_4_2" name="G075_stift_12_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_245.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_4_3" name="G076_stift_12_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_246.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_4_4" name="G077_stift_12_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_247.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_4_5" name="G078_stift_12_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_248.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_4_6" name="G079_stift_12_fa_FFBF33">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_249.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_4_7" name="G080_stift_12_fa_FF00FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_250.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_4_8" name="G081_stift_12_fa_808000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_251.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_5" name="GR019_spanner_21_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_5_1" name="G082_spanner_21_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_253.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_2" name="G083_spanner_21_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_254.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_3" name="G084_spanner_21_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_255.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_4" name="G085_spanner_21_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_256.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_5" name="G086_spanner_21_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_257.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_6" name="G087_spanner_21_fa_FFBF33">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_258.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_7" name="G088_spanner_21_fa_FF00FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_259.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_8" name="G089_spanner_21_fa_808000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_260.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_5_9" name="G090_spanner_21_fa_FF8000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_261.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_6" name="GR022_spanner_22_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_6_1" name="G091_spanner_22_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_263.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_2" name="G092_spanner_22_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_264.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_3" name="G093_spanner_22_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_265.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_4" name="G094_spanner_22_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_266.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_5" name="G095_spanner_22_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_267.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_6" name="G096_spanner_22_fa_FFBF33">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_268.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_7" name="G097_spanner_22_fa_FF00FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_269.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_8" name="G098_spanner_22_fa_808000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_270.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_9" name="G099_spanner_22_fa_FF8000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_271.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_6_10" name="G100_spanner_22_fa_008000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_272.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_7" name="GR025_spanner_24_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_7_1" name="G101_spanner_24_fa_FFBF33">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_274.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_7_2" name="G102_spanner_24_fa_FF00FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_275.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_7_3" name="G103_spanner_24_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_276.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_7_4" name="G104_spanner_24_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_277.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_7_5" name="G105_spanner_24_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_278.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_7_6" name="G106_spanner_24_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_279.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_7_7" name="G107_spanner_24_fa_008000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_280.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_8" name="GR028_spanner_25_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_8_1" name="G108_spanner_25_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_282.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_8_2" name="G109_spanner_25_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_283.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_8_3" name="G110_spanner_25_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_284.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_8_4" name="G111_spanner_25_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_285.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_8_5" name="G112_spanner_25_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_286.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_8_6" name="G113_spanner_25_fa_FFBF33">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_287.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_8_7" name="G114_spanner_25_fa_FF00FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_288.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_8_8" name="G115_spanner_25_fa_808000">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_289.dae#part_root" />
+                </node>
+              </node>
+              <node id="link_1_1_1_9" name="GR031_spanner_27_fa">
+                <matrix>1 5.5511151231259996e-17 0 0 -5.5511151231259996e-17 1 2.7755575615629998e-17 -2.2737367544320002e-16 1.5407439555099091e-33 -2.7755575615629998e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                <node id="link_1_1_1_9_1" name="G116_spanner_27_fa_D2D2FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_291.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_2" name="G117_spanner_27_fa_00AFAF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_292.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_3" name="G118_spanner_27_fa_0000FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_293.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_4" name="G119_spanner_27_fa_FFFF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_294.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_5" name="G120_spanner_27_fa_BFBFBF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_295.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_6" name="G121_spanner_27_fa_FF00FF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_296.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_7" name="G122_spanner_27_fa_FFBF33">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_297.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_8" name="G123_spanner_27_fa_FFBE47">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_298.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_9" name="G124_spanner_27_fa_00FF00">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_299.dae#part_root" />
+                </node>
+                <node id="link_1_1_1_9_10" name="G125_spanner_27_fa_FFFFFF">
+                  <matrix>1 0 0 -4.5474735088649992e-16 0 1 -2.7755575615629998e-17 0 0 2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_300.dae#part_root" />
+                </node>
+              </node>
+            </node>
+            <node id="link_1_1_2" name="GR032_01_41_21_ba_rot_spanner_21_ba">
+              <matrix>1 1.6954614998588123e-16 1.2618905365079888e-09 4.5014881502540002e-06 1.2618905365080002e-09 -1.343588410251988e-07 -0.99999999999999112 -0.14604559236969999 0 0.99999999999999112 -1.343588410251988e-07 1.549949894474 0 0 0 1</matrix>
+              <node id="link_1_1_2_1" name="GR037_spanner_21_ba">
+                <matrix>1 1.1102230246250001e-16 -5.5511151231259996e-17 9.0949470177290006e-16 -1.110223024625e-16 1 1.942890293094e-16 9.0949470177290006e-16 5.5511151231260021e-17 -1.942890293094e-16 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                <node id="link_1_1_2_1_1" name="G126_spanner_21_ba_FFBF33">
+                  <matrix>1 5.5511151231260009e-17 5.5511151231259996e-17 4.5474735088649992e-16 -5.5511151231259996e-17 1 -1.387778780781e-16 0 -5.5511151231260009e-17 1.387778780781e-16 1 2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_303.dae#part_root" />
+                </node>
+                <node id="link_1_1_2_1_2" name="G127_spanner_21_ba_FF00FF">
+                  <matrix>1 5.5511151231260009e-17 5.5511151231259996e-17 4.5474735088649992e-16 -5.5511151231259996e-17 1 -1.387778780781e-16 0 -5.5511151231260009e-17 1.387778780781e-16 1 2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_304.dae#part_root" />
+                </node>
+                <node id="link_1_1_2_1_3" name="G128_spanner_21_ba_00AFAF">
+                  <matrix>1 5.5511151231260009e-17 5.5511151231259996e-17 4.5474735088649992e-16 -5.5511151231259996e-17 1 -1.387778780781e-16 0 -5.5511151231260009e-17 1.387778780781e-16 1 2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_305.dae#part_root" />
+                </node>
+                <node id="link_1_1_2_1_4" name="G129_spanner_21_ba_0000FF">
+                  <matrix>1 5.5511151231260009e-17 5.5511151231259996e-17 4.5474735088649992e-16 -5.5511151231259996e-17 1 -1.387778780781e-16 0 -5.5511151231260009e-17 1.387778780781e-16 1 2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_306.dae#part_root" />
+                </node>
+                <node id="link_1_1_2_1_5" name="G130_spanner_21_ba_FFFF00">
+                  <matrix>1 5.5511151231260009e-17 5.5511151231259996e-17 4.5474735088649992e-16 -5.5511151231259996e-17 1 -1.387778780781e-16 0 -5.5511151231260009e-17 1.387778780781e-16 1 2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_307.dae#part_root" />
+                </node>
+                <node id="link_1_1_2_1_6" name="G131_spanner_21_ba_BFBFBF">
+                  <matrix>1 5.5511151231260009e-17 5.5511151231259996e-17 4.5474735088649992e-16 -5.5511151231259996e-17 1 -1.387778780781e-16 0 -5.5511151231260009e-17 1.387778780781e-16 1 2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_308.dae#part_root" />
+                </node>
+              </node>
+            </node>
+            <node id="link_1_1_3" name="GR038_02_41_22_ba_rot_spanner_22_ba">
+              <matrix>1 6.3094393447921107e-10 6.3095137598679442e-10 4.7688729500809998e-07 -6.3095129121389358e-10 -1.3435883994269692e-07 0.99999999999999112 0.11605154495572001 6.3094401925310018e-10 -0.99999999999999112 -1.3435883994229881e-07 1.519950992162 0 0 0 1</matrix>
+              <node id="link_1_1_3_1" name="GR043_spanner_22_ba.1">
+                <matrix>1 -2.22044604925e-16 4.9303806576309997e-32 -4.5474735088649992e-16 2.22044604925e-16 1 -1.387778780781e-16 9.0949470177290006e-16 -1.8488927466128467e-32 1.387778780781e-16 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                <node id="link_1_1_3_1_1" name="G132_spanner_22_ba.1_FF00FF">
+                  <matrix>1 -5.5511151231259996e-17 -2.22044604925e-16 -4.5474735088649992e-16 5.5511151231259996e-17 1 -2.7755575615629998e-17 1.8189894035459997e-15 2.22044604925e-16 2.7755575615629986e-17 1 5.6843418860810008e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_311.dae#part_root" />
+                </node>
+                <node id="link_1_1_3_1_2" name="G133_spanner_22_ba.1_0000FF">
+                  <matrix>1 -5.5511151231259996e-17 -2.22044604925e-16 -4.5474735088649992e-16 5.5511151231259996e-17 1 -2.7755575615629998e-17 1.8189894035459997e-15 2.22044604925e-16 2.7755575615629986e-17 1 5.6843418860810008e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_312.dae#part_root" />
+                </node>
+                <node id="link_1_1_3_1_3" name="G134_spanner_22_ba.1_FFFF00">
+                  <matrix>1 -5.5511151231259996e-17 -2.22044604925e-16 -4.5474735088649992e-16 5.5511151231259996e-17 1 -2.7755575615629998e-17 1.8189894035459997e-15 2.22044604925e-16 2.7755575615629986e-17 1 5.6843418860810008e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_313.dae#part_root" />
+                </node>
+                <node id="link_1_1_3_1_4" name="G135_spanner_22_ba.1_FFBF33">
+                  <matrix>1 -5.5511151231259996e-17 -2.22044604925e-16 -4.5474735088649992e-16 5.5511151231259996e-17 1 -2.7755575615629998e-17 1.8189894035459997e-15 2.22044604925e-16 2.7755575615629986e-17 1 5.6843418860810008e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_314.dae#part_root" />
+                </node>
+                <node id="link_1_1_3_1_5" name="G136_spanner_22_ba.1_BFBFBF">
+                  <matrix>1 -5.5511151231259996e-17 -2.22044604925e-16 -4.5474735088649992e-16 5.5511151231259996e-17 1 -2.7755575615629998e-17 1.8189894035459997e-15 2.22044604925e-16 2.7755575615629986e-17 1 5.6843418860810008e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_315.dae#part_root" />
+                </node>
+                <node id="link_1_1_3_1_6" name="G137_spanner_22_ba.1_00AFAF">
+                  <matrix>1 -5.5511151231259996e-17 -2.22044604925e-16 -4.5474735088649992e-16 5.5511151231259996e-17 1 -2.7755575615629998e-17 1.8189894035459997e-15 2.22044604925e-16 2.7755575615629986e-17 1 5.6843418860810008e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_316.dae#part_root" />
+                </node>
+                <node id="link_1_1_3_1_7" name="G138_spanner_22_ba.1_008000">
+                  <matrix>1 -5.5511151231259996e-17 -2.22044604925e-16 -4.5474735088649992e-16 5.5511151231259996e-17 1 -2.7755575615629998e-17 1.8189894035459997e-15 2.22044604925e-16 2.7755575615629986e-17 1 5.6843418860810008e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_317.dae#part_root" />
+                </node>
+              </node>
+            </node>
+            <node id="link_1_1_4" name="GR044_03_41_24_ba_rot_spanner_24">
+              <matrix>1 7.9605219786880364e-09 -7.9605105691939267e-09 6.0959564507360003e-10 7.9605116387603558e-09 -1.3435884022032896e-07 0.9999999999999909 0.11605102341501999 7.9605209091229969e-09 -0.99999999999999101 -1.3435884028369878e-07 1.519950276906 0 0 0 1</matrix>
+              <node id="link_1_1_4_1" name="GR049_spanner_24_ba">
+                <matrix>1 0 0 0 0 1 -1.110223024625e-16 9.0949470177290006e-16 0 1.110223024625e-16 1 -3.4106051316479998e-16 0 0 0 1</matrix>
+                <node id="link_1_1_4_1_1" name="G139_spanner_24_ba_FFBF33">
+                  <matrix>1 -5.5511151231259996e-17 0 -4.5474735088649992e-16 5.5511151231259996e-17 1 0 9.0949470177290006e-16 0 0 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_320.dae#part_root" />
+                </node>
+                <node id="link_1_1_4_1_2" name="G140_spanner_24_ba_FF00FF">
+                  <matrix>1 -5.5511151231259996e-17 0 -4.5474735088649992e-16 5.5511151231259996e-17 1 0 9.0949470177290006e-16 0 0 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_321.dae#part_root" />
+                </node>
+                <node id="link_1_1_4_1_3" name="G141_spanner_24_ba_00AFAF">
+                  <matrix>1 -5.5511151231259996e-17 0 -4.5474735088649992e-16 5.5511151231259996e-17 1 0 9.0949470177290006e-16 0 0 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_322.dae#part_root" />
+                </node>
+                <node id="link_1_1_4_1_4" name="G142_spanner_24_ba_0000FF">
+                  <matrix>1 -5.5511151231259996e-17 0 -4.5474735088649992e-16 5.5511151231259996e-17 1 0 9.0949470177290006e-16 0 0 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_323.dae#part_root" />
+                </node>
+                <node id="link_1_1_4_1_5" name="G143_spanner_24_ba_FFFF00">
+                  <matrix>1 -5.5511151231259996e-17 0 -4.5474735088649992e-16 5.5511151231259996e-17 1 0 9.0949470177290006e-16 0 0 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_324.dae#part_root" />
+                </node>
+                <node id="link_1_1_4_1_6" name="G144_spanner_24_ba_BFBFBF">
+                  <matrix>1 -5.5511151231259996e-17 0 -4.5474735088649992e-16 5.5511151231259996e-17 1 0 9.0949470177290006e-16 0 0 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_325.dae#part_root" />
+                </node>
+                <node id="link_1_1_4_1_7" name="G145_spanner_24_ba_008000">
+                  <matrix>1 -5.5511151231259996e-17 0 -4.5474735088649992e-16 5.5511151231259996e-17 1 0 9.0949470177290006e-16 0 0 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_326.dae#part_root" />
+                </node>
+              </node>
+            </node>
+            <node id="link_1_1_5" name="GR050_04_41_25_ba_rot_spanner_25">
+              <matrix>1 7.9605106544130429e-09 7.9605105691959268e-09 4.1312987377750001e-09 7.9605116387608422e-09 -1.3435884119172908e-07 -0.9999999999999909 -0.14605001801509998 -7.9605095848479968e-09 0.99999999999999101 -1.3435884125509879e-07 1.5499502521019999 0 0 0 1</matrix>
+              <node id="link_1_1_5_1" name="GR055_spanner_25_ba">
+                <matrix>1 3.0814879110198168e-33 -5.5511151231259996e-17 9.0949470177290006e-16 1.3684555315672042e-48 1 5.5511151231259996e-17 0 5.5511151231259996e-17 -5.5511151231259996e-17 1 0 0 0 0 1</matrix>
+                <node id="link_1_1_5_1_1" name="G146_spanner_25_ba_FF00FF">
+                  <matrix>1 2.7733391199185031e-32 1.6653345369380001e-16 1.3642420526589999e-15 0 1 -1.6653345369380001e-16 0 -1.6653345369380001e-16 1.6653345369380001e-16 1 -2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_329.dae#part_root" />
+                </node>
+                <node id="link_1_1_5_1_2" name="G147_spanner_25_ba_0000FF">
+                  <matrix>1 2.7733391199185031e-32 1.6653345369380001e-16 1.3642420526589999e-15 0 1 -1.6653345369380001e-16 0 -1.6653345369380001e-16 1.6653345369380001e-16 1 -2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_330.dae#part_root" />
+                </node>
+                <node id="link_1_1_5_1_3" name="G148_spanner_25_ba_FFFF00">
+                  <matrix>1 2.7733391199185031e-32 1.6653345369380001e-16 1.3642420526589999e-15 0 1 -1.6653345369380001e-16 0 -1.6653345369380001e-16 1.6653345369380001e-16 1 -2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_331.dae#part_root" />
+                </node>
+                <node id="link_1_1_5_1_4" name="G149_spanner_25_ba_FFBF33">
+                  <matrix>1 2.7733391199185031e-32 1.6653345369380001e-16 1.3642420526589999e-15 0 1 -1.6653345369380001e-16 0 -1.6653345369380001e-16 1.6653345369380001e-16 1 -2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_332.dae#part_root" />
+                </node>
+                <node id="link_1_1_5_1_5" name="G150_spanner_25_ba_00AFAF">
+                  <matrix>1 2.7733391199185031e-32 1.6653345369380001e-16 1.3642420526589999e-15 0 1 -1.6653345369380001e-16 0 -1.6653345369380001e-16 1.6653345369380001e-16 1 -2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_333.dae#part_root" />
+                </node>
+                <node id="link_1_1_5_1_6" name="G151_spanner_25_ba_BFBFBF">
+                  <matrix>1 2.7733391199185031e-32 1.6653345369380001e-16 1.3642420526589999e-15 0 1 -1.6653345369380001e-16 0 -1.6653345369380001e-16 1.6653345369380001e-16 1 -2.2737367544320002e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_334.dae#part_root" />
+                </node>
+              </node>
+            </node>
+            <node id="link_1_1_6" name="GR056_05_41_27_ba_rot_spanner_27">
+              <matrix>0.70710675138404699 -4.6395477663812982e-17 -0.70710681098904693 0.28767505123304998 -1.1102230246250737e-16 1 -1.7663540408351174e-16 -1.7633246898189999e-09 0.70710681098904693 2.0340471300382537e-16 0.70710675138404699 -0.060609010997900004 0 0 0 1</matrix>
+              <node id="link_1_1_6_1" name="GR061_spanner_27_ba">
+                <matrix>1 2.7755575615629998e-16 -8.3266726846889995e-17 9.0949470177290006e-16 -2.7755575615629998e-16 1 -1.6653345369380001e-16 -2.2737367544320002e-16 8.3266726846889945e-17 1.6653345369380003e-16 1 -2.2737367544320002e-16 0 0 0 1</matrix>
+                <node id="link_1_1_6_1_1" name="G152_spanner_27_ba_00AFAF">
+                  <matrix>1 -5.5511151231259996e-17 -3.4211388289180002e-49 9.0949470177290006e-16 5.5511151231259996e-17 1 -4.216879177292e-81 -2.2737367544320002e-16 3.4211388289180002e-49 -1.8991135491520276e-65 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_337.dae#part_root" />
+                </node>
+                <node id="link_1_1_6_1_2" name="G153_spanner_27_ba_FFBF33">
+                  <matrix>1 -5.5511151231259996e-17 -3.4211388289180002e-49 9.0949470177290006e-16 5.5511151231259996e-17 1 -4.216879177292e-81 -2.2737367544320002e-16 3.4211388289180002e-49 -1.8991135491520276e-65 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_338.dae#part_root" />
+                </node>
+                <node id="link_1_1_6_1_3" name="G154_spanner_27_ba_FF00FF">
+                  <matrix>1 -5.5511151231259996e-17 -3.4211388289180002e-49 9.0949470177290006e-16 5.5511151231259996e-17 1 -4.216879177292e-81 -2.2737367544320002e-16 3.4211388289180002e-49 -1.8991135491520276e-65 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_339.dae#part_root" />
+                </node>
+                <node id="link_1_1_6_1_4" name="G155_spanner_27_ba_0000FF">
+                  <matrix>1 -5.5511151231259996e-17 -3.4211388289180002e-49 9.0949470177290006e-16 5.5511151231259996e-17 1 -4.216879177292e-81 -2.2737367544320002e-16 3.4211388289180002e-49 -1.8991135491520276e-65 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_340.dae#part_root" />
+                </node>
+                <node id="link_1_1_6_1_5" name="G156_spanner_27_ba_FFFF00">
+                  <matrix>1 -5.5511151231259996e-17 -3.4211388289180002e-49 9.0949470177290006e-16 5.5511151231259996e-17 1 -4.216879177292e-81 -2.2737367544320002e-16 3.4211388289180002e-49 -1.8991135491520276e-65 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_341.dae#part_root" />
+                </node>
+                <node id="link_1_1_6_1_6" name="G157_spanner_27_ba_BFBFBF">
+                  <matrix>1 -5.5511151231259996e-17 -3.4211388289180002e-49 9.0949470177290006e-16 5.5511151231259996e-17 1 -4.216879177292e-81 -2.2737367544320002e-16 3.4211388289180002e-49 -1.8991135491520276e-65 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_342.dae#part_root" />
+                </node>
+              </node>
+            </node>
+            <node id="link_1_1_7" name="GR062_06_41_11_ba_tra_stift_12_ba">
+              <matrix>1 -5.5511151231259996e-17 -1.6653345369380001e-16 4.0927261579780001e-15 5.5511151231259996e-17 1 -2.7755575615629998e-17 -8.744284443765e-07 1.6653345369380001e-16 2.7755575615629986e-17 1 -4.693968276115e-08 0 0 0 1</matrix>
+              <node id="link_1_1_7_1" name="GR067_stift_12_ba">
+                <matrix>1 -2.22044604925e-16 -4.9303806576309997e-32 -4.5474735088649992e-16 2.22044604925e-16 1 2.22044604925e-16 0 1.0663005501971655e-44 -2.22044604925e-16 1 4.5474735088649992e-16 0 0 0 1</matrix>
+                <node id="link_1_1_7_1_1" name="G158_stift_12_ba_D2D2FF">
+                  <matrix>1 -1.110223024625e-16 -1.110223024625e-16 0 1.110223024625e-16 1 5.5511151231259996e-17 -2.2737367544320002e-16 1.110223024625e-16 -5.5511151231260009e-17 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_345.dae#part_root" />
+                </node>
+                <node id="link_1_1_7_1_2" name="G159_stift_12_ba_BFBFBF">
+                  <matrix>1 -1.110223024625e-16 -1.110223024625e-16 0 1.110223024625e-16 1 5.5511151231259996e-17 -2.2737367544320002e-16 1.110223024625e-16 -5.5511151231260009e-17 1 0 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_346.dae#part_root" />
+                </node>
+              </node>
+            </node>
+            <node id="link_1_1_8" name="GR068_07_41_12_ba_tra_stift_11_ba">
+              <matrix>1 -1.6653345369380001e-16 -2.22044604925e-16 -4.5474735088649992e-16 1.6653345369380001e-16 1 5.5511151231259996e-17 4.5474735088649992e-16 2.22044604925e-16 -5.5511151231260033e-17 1 0 0 0 0 1</matrix>
+              <node id="link_1_1_8_1" name="GR073_stift_11_ba.1">
+                <matrix>1 -9.1002292849219077e-47 -5.5511151231259996e-17 -4.5474735088649992e-16 1.5407439555100001e-33 1 2.7755575615629998e-17 0 5.5511151231259996e-17 -2.7755575615629998e-17 1 -4.5474735088649992e-16 0 0 0 1</matrix>
+                <node id="link_1_1_8_1_1" name="G160_stift_11_ba.1_FFFF00">
+                  <matrix>1 -7.2733411502796902e-46 -5.5511151231259996e-17 -4.5474735088649992e-16 -4.622231866529e-33 1 -8.3266726846889995e-17 2.2737367544320002e-16 5.5511151231259996e-17 8.3266726846889995e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_349.dae#part_root" />
+                </node>
+                <node id="link_1_1_8_1_2" name="G161_stift_11_ba.1_BFBFBF">
+                  <matrix>1 -7.2733411502796902e-46 -5.5511151231259996e-17 -4.5474735088649992e-16 -4.622231866529e-33 1 -8.3266726846889995e-17 2.2737367544320002e-16 5.5511151231259996e-17 8.3266726846889995e-17 1 -9.0949470177290006e-16 0 0 0 1</matrix>
+                  <instance_node url="parts/part_0_1_1_350.dae#part_root" />
+                </node>
+              </node>
+            </node>
+          </node>
+        </node>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#active" />
+  </scene>
+</COLLADA>

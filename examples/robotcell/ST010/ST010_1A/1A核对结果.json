@@ -1,0 +1,185 @@
+{
+  "passed": true,
+  "stage": "1A_static",
+  "step_sha256": "4847ea4f25307a6e4ba307f3b4b7596dfb457944c7859cda85438825ebd6ecc6",
+  "layout_sha256": "ef813513a0df903dfeaf5afdcd64f5699711f9ab53dbd5c009de9809d65d8188",
+  "grouping": "provided",
+  "devices": 6,
+  "instances": 550,
+  "pose_checks": 549,
+  "geometry_occurrences": 352,
+  "unique_geometries": 193,
+  "dae_files": 200,
+  "triangles": 2202685,
+  "auxiliary_spheres": 6,
+  "size_mm": [
+    9591.76785,
+    4742.92615,
+    4185.98668
+  ],
+  "max_position_mm": 9.155133597044475e-13,
+  "max_rotation_deg": 0.0,
+  "node_hints": 17,
+  "review_status": "pending",
+  "review_candidates": 0,
+  "bound_joints": 0,
+  "verified_connections": 0,
+  "details": [
+    {
+      "name": "010RB_100_KR240R2700prime_",
+      "role": "robot",
+      "device_id": "f3947a31-952f-5d1e-8bd1-5de9438bdb54",
+      "file": "dae_lib/device_0_1_1_2.dae",
+      "xyz_mm": [
+        -2053.095937,
+        2923.346996,
+        1006.999981
+      ],
+      "geometry": 206,
+      "triangles": 139703,
+      "node_hints": 6,
+      "bbox_mm": [
+        [
+          -2966.37495,
+          2310.96018,
+          1006.99998
+        ],
+        [
+          -1256.74816,
+          3553.41332,
+          3542.71346
+        ]
+      ]
+    },
+    {
+      "name": "010RB_100",
+      "role": "controller",
+      "device_id": "bb7e6174-1584-5b5b-bb72-aebb8a7f41ec",
+      "file": "dae_lib/device_0_1_1_198.dae",
+      "xyz_mm": [
+        -2272.744894,
+        942.511022,
+        0.0
+      ],
+      "geometry": 3,
+      "triangles": 8152,
+      "node_hints": 1,
+      "bbox_mm": [
+        [
+          -2272.74489,
+          908.56102,
+          0.0
+        ],
+        [
+          -1480.7449,
+          1507.51102,
+          959.99998
+        ]
+      ]
+    },
+    {
+      "name": "010GES191",
+      "role": "rail",
+      "device_id": "c46c0bea-a388-5d31-be73-332fe73c62c6",
+      "file": "dae_lib/device_0_1_1_205.dae",
+      "xyz_mm": [
+        1024.999976,
+        2923.346996,
+        0.0
+      ],
+      "geometry": 8,
+      "triangles": 15638,
+      "node_hints": 1,
+      "bbox_mm": [
+        [
+          -8146.29996,
+          1743.96694,
+          -0.0
+        ],
+        [
+          1445.46789,
+          3443.34698,
+          1007.00001
+        ]
+      ]
+    },
+    {
+      "name": "010GRF141",
+      "role": "gripper",
+      "device_id": "abe17ff5-0f56-5e1e-b53b-ebc8ae353bac",
+      "file": "dae_lib/device_0_1_1_220.dae",
+      "xyz_mm": [
+        -1413.582926,
+        2852.547011,
+        3134.475857
+      ],
+      "geometry": 104,
+      "triangles": 1894222,
+      "node_hints": 7,
+      "bbox_mm": [
+        [
+          -2016.80824,
+          2587.11164,
+          2544.77521
+        ],
+        [
+          -217.19125,
+          4107.49019,
+          4185.98668
+        ]
+      ]
+    },
+    {
+      "name": "T510198_7",
+      "role": "resource",
+      "device_id": "a6753960-cf60-58b8-8fec-7d819d58c225",
+      "file": "dae_lib/device_0_1_1_351.dae",
+      "xyz_mm": [
+        -168.859005,
+        4851.48716,
+        0.0
+      ],
+      "geometry": 7,
+      "triangles": 43420,
+      "node_hints": 0,
+      "bbox_mm": [
+        [
+          -1368.85905,
+          4051.48715,
+          0.0
+        ],
+        [
+          1031.14104,
+          5651.48717,
+          1500.0
+        ]
+      ]
+    },
+    {
+      "name": "010ABS100",
+      "role": "clamp",
+      "device_id": "4ba9bda2-e124-548e-88f1-58fa7c4cff96",
+      "file": "dae_lib/device_0_1_1_360.dae",
+      "xyz_mm": [
+        -4296.263218,
+        4670.704842,
+        0.0
+      ],
+      "geometry": 24,
+      "triangles": 101550,
+      "node_hints": 2,
+      "bbox_mm": [
+        [
+          -4616.12022,
+          4153.20486,
+          0.0
+        ],
+        [
+          -3855.03701,
+          5088.70485,
+          3050.67036
+        ]
+      ]
+    }
+  ]
+}
