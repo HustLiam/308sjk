@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import math
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
@@ -12,7 +13,7 @@ import numpy as np
 
 from .assembly_handoff import write_main
 from .collada_import import ColladaImporter, transforms
-from .common import digest, read_json, write_json
+from .common import digest, publish_new, read_json, write_json
 from .handoff_motion import TOL_DEG, TOL_MM, _check_pose, _read_main, index, numbers, require
 from .inspect_handoff import RC, _read_dae
 from .resources import PackageResources
@@ -161,6 +162,34 @@ def verify_baseline(folder, design):
                 errors=errors)
 
 
+def _finish(stage, design, chosen, groups):
+    for device in design['devices']:
+        path = stage / device['uri'].split('#')[0]
+        if not path.exists():
+            _write_device(path, groups[device['id']])
+    write_main(stage, design, [])
+    report = verify_baseline(stage, design)
+    write_json(stage / 'index.json', design)
+    write_json(stage / 'layout.json', dict(source_digest=design['source']['source_digest'],
+                                          devices=list(chosen.values())))
+    write_json(stage / 'baseline_check.json', report)
+    return report
+
+
+def regroup_baseline(draft, out, layout):
+    """Rebuild only the device wrappers. Keep the parsed CAD mesh and poses unchanged."""
+    design = read_json(draft / 'index.json')
+    rows = design['instances']
+    chosen = _selection(rows, design['source']['source_digest'], layout)
+    for row in rows:
+        row.pop('device', None)
+        row.pop('link', None)
+    design['devices'], groups = _group(rows, chosen, design['station'])
+    design['source']['grouping'] = 'provided'
+    shutil.copytree(draft / 'dae_lib/parts', out / 'dae_lib/parts')
+    return _finish(out, design, chosen, groups)
+
+
 def build_baseline(step, out, *, station_id, up_axis='Z', deflection_mm=0.1, layout=None):
     """Publish into a new directory only after recursive DAE readback and STEP pose checks."""
     from .step_reader import read_step
@@ -194,16 +223,8 @@ def build_baseline(step, out, *, station_id, up_axis='Z', deflection_mm=0.1, lay
             if row['kind'] == 'part':
                 row['geometry_uri'] = geometries[row['definition']]['uri']
         source['geometry'] = geometries
-        for device in devices:
-            path = stage / device['uri'].split('#')[0]
-            if not path.exists():
-                _write_device(path, groups[device['id']])
-        write_main(stage, design, [])
-        report = verify_baseline(stage, design)
-        write_json(stage / 'index.json', design)
-        write_json(stage / 'layout.json', dict(source_digest=fingerprint, devices=list(chosen.values())))
-        write_json(stage / 'baseline_check.json', report)
-        stage.rename(out)
+        report = _finish(stage, design, chosen, groups)
+        publish_new(stage, out)
     return {k: v for k, v in report.items() if k != 'errors'} | dict(grouping=source['grouping'])
 
 

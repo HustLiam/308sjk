@@ -575,6 +575,12 @@ def _copy_resources(root, source_dir, dest):
     return dest / (source_dir / unquote(schema)).resolve().relative_to(source_dir)
 
 
+def simulation_points(aml, main):
+    """Preview the very same axis-mode signals used for isolated publication."""
+    draft = propose(aml, main, robot_mode="axis")
+    return _prepare(draft, draft, True, {}), draft["notes"]
+
+
 def _apply_addresses(rows, io_list):
     """Reuse a simulation export only when all device and channel declarations still match."""
     points = {}

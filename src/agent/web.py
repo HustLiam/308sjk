@@ -1267,8 +1267,9 @@ def make_server(workbench, port=8765):
             try:
                 self._check_host()
                 parsed = urlsplit(self.path)
-                if parsed.path=="/handoff_authoring.js":
-                    self._send(200,(UI_DIR/'handoff_authoring.js').read_bytes(),"text/javascript; charset=utf-8")
+                if parsed.path in ("/handoff_authoring.js", "/assembly_flow.js", "/assembly_flow.css"):
+                    mime = "text/css" if parsed.path.endswith(".css") else "text/javascript"
+                    self._send(200,(UI_DIR/parsed.path[1:]).read_bytes(),mime+"; charset=utf-8")
                 elif parsed.path in ("/", "/app.js", "/style.css", "/scene_view.js", "/device_scene.js", "/device_scene.css", "/device_tree.js", "/device_scene_i18n.js", "/joint_preview.js", "/step_authoring.js", "/design_intake.js"):
                     filename = "index.html" if parsed.path=="/" else parsed.path[1:]
                     content_type = {"index.html":"text/html", "app.js":"text/javascript", "scene_view.js":"text/javascript", "device_scene.js":"text/javascript", "device_tree.js":"text/javascript", "device_scene_i18n.js":"text/javascript", "joint_preview.js":"text/javascript", "style.css":"text/css", "device_scene.css":"text/css", "step_authoring.js":"text/javascript", "design_intake.js":"text/javascript"}[filename]
@@ -1430,7 +1431,7 @@ def make_server(workbench, port=8765):
                 if route.startswith('/api/device-scene/'):
                     scenes=workbench.device_scenes();action=route.rsplit('/',1)[-1]
                     if action=='create':result=scenes.create(data)
-                    elif action in ('dae-start','dae-revise','dae-confirm'):
+                    elif action in ('dae-start','dae-revise','dae-confirm','dae-step','dae-io','dae-aml','dae-install'):
                         from .scene_agent import handoff_workbench
                         result=handoff_workbench.submit(scenes,action,data)
                     elif action=='upload':result=scenes.upload(data)
@@ -1530,6 +1531,7 @@ def main(argv=None):
     parser.add_argument("--runs-root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--max-iters", type=int, default=6)
     parser.add_argument("--open", action="store_true", help="启动后打开浏览器")
+    parser.add_argument("--open-assembly", action="store_true", help="直接打开 STEP 装配窗口")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535 or not 1 <= args.max_iters <= 20:
         parser.error("port 必须为 0..65535，max-iters 必须为 1..20")
@@ -1538,9 +1540,9 @@ def main(argv=None):
     url = "http://127.0.0.1:"+str(server.server_port)
     print("SVG 工作台："+url, flush=True)
     print("产物目录："+str(app.root), flush=True)
-    if args.open:
+    if args.open or args.open_assembly:
         import webbrowser
-        webbrowser.open(url)
+        webbrowser.open(url + '?view=scenes&motion_dae=step' if args.open_assembly else url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

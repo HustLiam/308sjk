@@ -51,6 +51,21 @@ def write_json(path, value):
         temporary.unlink(missing_ok=True)
 
 
+def publish_new(source, target):
+    """Allow Windows readers to release a freshly staged directory before rename."""
+    import time
+    for attempt in range(10):
+        if target.exists():
+            raise FileExistsError(f'输出已存在 {target}')
+        try:
+            source.rename(target)
+            return
+        except PermissionError:
+            if attempt == 9:
+                raise
+            time.sleep(min(.02 * (attempt + 1), .1))
+
+
 def confined(root, name):
     root, path = Path(root).resolve(), (Path(root)/name).resolve()
     if not path.is_relative_to(root):

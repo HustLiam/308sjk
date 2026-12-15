@@ -6,6 +6,7 @@
   <title>PLC 与仿真工作台</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/device_scene.css">
+  <link rel="stylesheet" href="/assembly_flow.css">
   <script src="/scene_view.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/device_tree.js" defer></script>
@@ -13,6 +14,7 @@
   <script src="/joint_preview.js" defer></script>
   <script src="/step_authoring.js" defer></script>
   <script src="/design_intake.js" defer></script>
+  <script src="/assembly_flow.js" defer></script>
   <script src="/handoff_authoring.js" defer></script>
   <script src="/device_scene.js" defer></script>
 </head>
@@ -157,7 +159,12 @@
     </div>
   </section>
   <section id="workflow-panel-3" aria-labelledby="workflow-tab-3" hidden>
-    <div class="device-heading"><div><h2>设备场景生成</h2></div><div class="device-heading-actions"><button id="ds-design-intake-open" class="primary" type="button" aria-haspopup="dialog" aria-controls="ds-design-intake">导入设计资料</button><button id="ds-dae-open" type="button" aria-haspopup="dialog" aria-controls="ds-dae">运动学 DAE</button><button id="ds-new" type="button">新建场景</button></div></div>
+    <div class="device-heading"><div><h2>设备场景生成</h2></div><div class="device-heading-actions">
+      <button id="ds-abc-open" type="button" class="primary" aria-haspopup="dialog" aria-controls="ds-dae">从 STEP 生成 AML</button>
+      <button id="ds-design-intake-open" type="button" aria-haspopup="dialog" aria-controls="ds-design-intake">导入设计资料</button>
+      <button id="ds-dae-open" type="button" aria-haspopup="dialog" aria-controls="ds-dae">运动学 DAE</button>
+      <button id="ds-new" type="button">新建场景</button>
+    </div></div>
     <p id="ds-error" class="device-error" role="alert" hidden></p>
     <div class="device-layout">
       <div class="device-main">
@@ -244,6 +251,13 @@
     <button id="ds-dae-reset" type="button" hidden>更换模型</button>
     <button id="ds-dae-close" type="button" aria-label="关闭运动学 DAE">×</button>
   </div>
+  <nav id="abc-nav" aria-label="装配流程">
+    <button id="abc-a" type="button"><b>A</b>拆分 STEP</button>
+    <button id="abc-b" type="button"><b>B</b>确认运动</button>
+    <button id="abc-c" type="button" disabled><b>C</b>生成 AML</button>
+    <span id="abc-context"></span>
+    <button id="abc-next" type="button" class="primary" hidden>核对 I/O →</button>
+  </nav>
   <div id="ds-dae-alert" role="alert" hidden></div>
   <div id="ds-dae-info" class="dae-row">
     <div id="ds-dae-info-text">
@@ -252,6 +266,70 @@
     </div>
     <nav id="ds-dae-downloads" class="dae-row" aria-label="下载已生成的文件" hidden></nav>
   </div>
+  <section id="abc-panel" aria-label="装配与控制接口" hidden>
+    <form id="abc-import" class="abc-page">
+      <h3>导入工位总装</h3>
+      <p>选择 AP242 格式的 STEP。系统先按装配树拆分零件，保留原始位置。</p>
+      <div id="abc-picker">
+        <input type="file" id="abc-file" accept=".stp,.step" hidden>
+        <button type="button" id="abc-pick">选择 STEP 文件</button>
+        <span id="abc-filename">或将文件拖到这里</span>
+        <button type="button" id="abc-example">使用 ST010 原始 STEP</button>
+      </div>
+      <details id="abc-local"><summary>有外部引用或文件较大？填写本机路径</summary>
+        <label>总装文件完整路径<input id="abc-path" type="text" placeholder="D:/项目/设备.step" spellcheck="false"></label>
+        <p>保留引用文件的相对目录。上传单个文件最大 256 MiB。</p>
+      </details>
+      <div class="abc-fields">
+        <label>工位编号<input id="abc-station" type="text" required maxlength="64" placeholder="例如 ST010"></label>
+        <label>原模型向上轴<select id="abc-up"><option value="Z">Z 向上</option><option value="Y">Y 向上</option><option value="X">X 向上</option></select></label>
+      </div>
+      <div class="abc-actions"><button type="button" id="abc-static">已有静态 DAE</button>
+        <button type="submit" class="primary" id="abc-scan">读取 STEP 并拆分</button></div>
+      <div id="abc-recent"></div>
+    </form>
+    <section id="abc-groups" class="abc-page" hidden>
+      <h3>核对设备划分</h3>
+      <p id="abc-source"></p>
+      <details id="abc-tree"><summary>调整设备划分</summary>
+        <p>勾选代表整台设备的节点。每个零件只能属于一台设备，父件与其子件不能同时勾选。</p>
+        <input type="search" id="abc-search" placeholder="查找零件名或装配序号" aria-label="查找装配节点">
+        <div id="abc-nodes"></div>
+      </details>
+      <div class="abc-table"><table><thead><tr><th>装配序号</th><th>设备名称</th><th>设备类型</th><th>零件数</th></tr></thead><tbody id="abc-devices"></tbody></table></div>
+      <p id="abc-check" role="status"></p>
+      <details id="abc-supplement"><summary>运动要求与关节表（选填）</summary>
+        <label>运动要求<textarea id="abc-request" rows="2" maxlength="12000" placeholder="说明哪些零件固定、哪些零件一起运动"></textarea></label>
+        <label>已有的关节表 <input type="file" id="abc-joints" accept=".json"></label>
+        <label><input id="abc-agent" type="checkbox"> 允许 Agent 辅助分析</label>
+        <p>默认在本机分析。勾选后会将要求、几何与位姿摘要、复验结果发给已配置的模型。</p>
+      </details>
+      <div class="abc-actions"><button id="abc-replace" type="button">重新选取 STEP</button>
+        <button id="abc-approve" class="primary" type="button">确认划分并生成运动预览</button></div>
+    </section>
+    <section id="abc-io" class="abc-page" hidden>
+      <h3>核对 PLC 信号</h3>
+      <p id="abc-io-summary"></p>
+      <div id="abc-result" hidden></div>
+      <div id="abc-editor">
+        <div class="abc-tools"><strong>隔离仿真地址</strong>
+          <select id="abc-filter" aria-label="筛选信号">
+            <option value="">全部信号</option><option value="target">目标位置</option>
+            <option value="actual">实际位置</option><option value="other">其他信号</option>
+          </select>
+          <button id="abc-restore" type="button">恢复默认地址</button>
+          <button id="abc-load-io" type="button">导入已有仿真表</button>
+          <input type="file" id="abc-io-file" accept=".json" hidden>
+        </div>
+        <div class="abc-table"><table><thead><tr><th>设备与信号</th><th>PLC 方向</th><th>类型</th><th>每计数对应</th><th>地址</th></tr></thead><tbody id="abc-points"></tbody></table></div>
+        <p id="abc-io-notes"></p>
+        <label id="abc-grip-label"><input type="checkbox" id="abc-grip"> 绑定 ST010 单夹指仿真配置（开 20°，合 70°）</label>
+      </div>
+      <div class="abc-actions"><button id="abc-preview" type="button">返回运动预览</button>
+        <button id="abc-change" type="button" hidden>修改 I/O</button>
+        <button id="abc-build" type="button" class="primary">确认并生成装配 AML</button></div>
+    </section>
+  </section>
   <div id="ds-dae-setup">
     <p class="dae-lead">从静态 DAE 补全运动关系</p>
     <p>提供一份按零件分开的静态 DAE，或 A 交付的装配包。先看整机运动，再确认或调整。</p>

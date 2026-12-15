@@ -1,3 +1,5 @@
 # Optional AP242/XDE geometry reader for the RobotCell A handoff.
 -r requirements-scene.txt
 cadquery-ocp-novtk==7.9.3.1.1
+# The workbench's offline TCP checks use the ModbusSlaveContext API.
+pymodbus==3.8.6
