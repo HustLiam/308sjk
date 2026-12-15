@@ -1,0 +1,192 @@
+{
+  "version": "1.0",
+  "task_id": "st010_gripper_bool",
+  "intent": "使用 ST010 整站装配 AML 中单夹指的开合开关量，按原始夹爪试验复验同一任务：使能后由 PLC 自动完成三次开合试验（20度为开位、70度为合位），初始不在开位则先到开位，随后闭合到位/打开到位循环3次，相邻两次闭合到位间隔1.0±0.10秒，最后在开位保持，其他设备保持原位。仅一次 cycle_start 脉冲，直接用两个开合指令和两个开合到位反馈，不使用旧的位置字与信号转换。根据前两轮实测（PT=900ms 真实间隔1079/1082/1098/1096ms；PT=700ms 真实间隔894/883ms，PLC回读900/876ms）估计固定开销约180ms，故 PT 取最接近20ms整数倍的值：1000-180=820ms，仅调整定时与注释。",
+  "runtime": {
+    "backend": "mujoco",
+    "startup_timeout_s": 30
+  },
+  "sampling": {
+    "scope": "all_mapped",
+    "period_ms": 10
+  },
+  "timeout_s": 40.0,
+  "initial_inputs": {
+    "run": false,
+    "cycle_reset": false,
+    "cycle_start": false
+  },
+  "cleanup_inputs": {
+    "run": false,
+    "cycle_reset": false,
+    "cycle_start": false
+  },
+  "actions": [
+    {
+      "op": "start_simulation"
+    },
+    {
+      "op": "wait",
+      "seconds": 0.3
+    },
+    {
+      "op": "set",
+      "values": {
+        "run": true
+      }
+    },
+    {
+      "op": "wait",
+      "seconds": 1.0
+    },
+    {
+      "op": "pulse",
+      "signal": "cycle_start",
+      "value": true,
+      "restore": false,
+      "duration_ms": 200
+    },
+    {
+      "op": "wait_until",
+      "timeout_s": 38.0,
+      "all": [
+        {
+          "signal": "d_010grf141_opened",
+          "equals": true
+        },
+        {
+          "signal": "d_010grf141_closed",
+          "equals": false
+        },
+        {
+          "signal": "cycle_done",
+          "equals": true
+        },
+        {
+          "signal": "cycle_busy",
+          "equals": false
+        },
+        {
+          "signal": "d_010grf141_open",
+          "equals": false
+        },
+        {
+          "signal": "d_010grf141_close",
+          "equals": false
+        }
+      ]
+    }
+  ],
+  "completion": {
+    "all": [
+      {
+        "signal": "d_010grf141_opened",
+        "equals": true
+      },
+      {
+        "signal": "d_010grf141_closed",
+        "equals": false
+      },
+      {
+        "signal": "cycle_done",
+        "equals": true
+      },
+      {
+        "signal": "cycle_busy",
+        "equals": false
+      },
+      {
+        "signal": "d_010grf141_open",
+        "equals": false
+      },
+      {
+        "signal": "d_010grf141_close",
+        "equals": false
+      }
+    ],
+    "settle_s": 0.6
+  },
+  "path_checks": [
+    {
+      "id": "PATH",
+      "desc": "1) 使能并给一次 cycle_start 200ms 脉冲后，PLC 自动完成：到开位(opened) → 闭合(closed) → 打开(opened) → 闭合(closed) → 打开(opened) → 闭合(closed) → 打开(opened)，共 7 项到位事件，顺序与 expected 一致；2) 相邻两次闭合到位（第2与第4项、第4与第6项）间隔均在 0.900~1.100 秒内（PLC 回读与实测）；3) 两次指令互斥，open/close 指令保持至对应到位反馈才撤销，during 途中 closed 与 opened 同时为假即为在途中；4) 第3次闭合后回程至开位，最终停在开位（opened=TRUE，closed=FALSE），两指令与 cycle_busy 均撤销，cycle_done 保持为真；5) 定时仅控制节拍，不替代到位反馈；复位/停用后立即撤销两指令并清除 busy 与 done；6) 只受理空闲或完成态的新启动上升沿，启动电平持续为真不重复触发；7) prog_id 恒为 4；8) 其他设备与轴(j001~j007)保持原位不变。",
+      "terminal": true,
+      "points": [
+        {
+          "values": {},
+          "tolerance": {},
+          "states": {
+            "d_010grf141_closed": false,
+            "d_010grf141_opened": true
+          }
+        },
+        {
+          "values": {},
+          "tolerance": {},
+          "states": {
+            "d_010grf141_closed": true,
+            "d_010grf141_opened": false
+          }
+        },
+        {
+          "values": {},
+          "tolerance": {},
+          "states": {
+            "d_010grf141_closed": false,
+            "d_010grf141_opened": true
+          }
+        },
+        {
+          "values": {},
+          "tolerance": {},
+          "states": {
+            "d_010grf141_closed": true,
+            "d_010grf141_opened": false
+          }
+        },
+        {
+          "values": {},
+          "tolerance": {},
+          "states": {
+            "d_010grf141_closed": false,
+            "d_010grf141_opened": true
+          }
+        },
+        {
+          "values": {},
+          "tolerance": {},
+          "states": {
+            "d_010grf141_closed": true,
+            "d_010grf141_opened": false
+          }
+        },
+        {
+          "values": {},
+          "tolerance": {},
+          "states": {
+            "d_010grf141_closed": false,
+            "d_010grf141_opened": true,
+            "cycle_done": true,
+            "cycle_busy": false,
+            "d_010grf141_open": false,
+            "d_010grf141_close": false
+          }
+        }
+      ],
+      "timing": [
+        {
+          "from_step": 2,
+          "to_step": 4,
+          "min_s": 0.9,
+          "max_s": 1.1
+        },
+        {
+          "from_step": 4,
+          "to_step": 6,
+          "min_s": 0.9,
+          "max_s": 1.1
+        }
+      ]
+    }
+  ]
+}

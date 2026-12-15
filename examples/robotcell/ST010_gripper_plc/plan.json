@@ -1,0 +1,108 @@
+{
+  "task": "使用 ST010 整站装配 AML 中单夹指的开合开关量，按原始夹爪试验复验同一任务：使能后由 PLC 自动完成三次开合试验（20度为开位、70度为合位），初始不在开位则先到开位，随后闭合到位/打开到位循环3次，相邻两次闭合到位间隔1.0±0.10秒，最后在开位保持，其他设备保持原位。仅一次 cycle_start 脉冲，直接用两个开合指令和两个开合到位反馈，不使用旧的位置字与信号转换。根据前两轮实测（PT=900ms 真实间隔1079/1082/1098/1096ms；PT=700ms 真实间隔894/883ms，PLC回读900/876ms）估计固定开销约180ms，故 PT 取最接近20ms整数倍的值：1000-180=820ms，仅调整定时与注释。",
+  "component": "abe17ff5-0f56-5e1e-b53b-ebc8ae353bac",
+  "position_axes": [],
+  "expected": [
+    "opened",
+    "closed",
+    "opened",
+    "closed",
+    "opened",
+    "closed",
+    "opened"
+  ],
+  "timing_steps": [
+    [
+      2,
+      4
+    ],
+    [
+      4,
+      6
+    ]
+  ],
+  "min_s": 0.9,
+  "max_s": 1.1,
+  "timeout_s": 40.0,
+  "enable_wait_s": 1.0,
+  "start_pulse_ms": 200,
+  "final_hold_ms": 600,
+  "acceptance": "1) 使能并给一次 cycle_start 200ms 脉冲后，PLC 自动完成：到开位(opened) → 闭合(closed) → 打开(opened) → 闭合(closed) → 打开(opened) → 闭合(closed) → 打开(opened)，共 7 项到位事件，顺序与 expected 一致；2) 相邻两次闭合到位（第2与第4项、第4与第6项）间隔均在 0.900~1.100 秒内（PLC 回读与实测）；3) 两次指令互斥，open/close 指令保持至对应到位反馈才撤销，during 途中 closed 与 opened 同时为假即为在途中；4) 第3次闭合后回程至开位，最终停在开位（opened=TRUE，closed=FALSE），两指令与 cycle_busy 均撤销，cycle_done 保持为真；5) 定时仅控制节拍，不替代到位反馈；复位/停用后立即撤销两指令并清除 busy 与 done；6) 只受理空闲或完成态的新启动上升沿，启动电平持续为真不重复触发；7) prog_id 恒为 4；8) 其他设备与轴(j001~j007)保持原位不变。",
+  "io_list": [
+    {
+      "name": "run",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "使能：低电平从站保持当前位置",
+      "address": "%QX2.0"
+    },
+    {
+      "name": "cycle_start",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "启动所要求的完整动作",
+      "address": "%QX2.1"
+    },
+    {
+      "name": "cycle_reset",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "复位程序状态",
+      "address": "%QX2.2"
+    },
+    {
+      "name": "cycle_done",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "任务全部完成，须等待实际反馈",
+      "address": "%QX1.0"
+    },
+    {
+      "name": "cycle_busy",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "工艺执行中",
+      "address": "%QX1.1"
+    },
+    {
+      "name": "d_010grf141_close",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 夹紧指令",
+      "address": "%QX0.0"
+    },
+    {
+      "name": "d_010grf141_open",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 松开指令",
+      "address": "%QX0.1"
+    },
+    {
+      "name": "d_010grf141_closed",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 夹紧确认",
+      "address": "%QX0.2"
+    },
+    {
+      "name": "d_010grf141_opened",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 松开确认",
+      "address": "%QX0.3"
+    }
+  ],
+  "model": "deepseek-flash",
+  "aml_sha256": "f5fd1debf2f8c0f04334d226e538eb9dee9333a9fb5e9eac785360df294fc743",
+  "xml_sha256": "c3b856593f2710712fc58509a5f3248432f03f5f99aa8a6f1c6fffed1c8fab3d"
+}
