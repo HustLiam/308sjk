@@ -1,0 +1,2207 @@
+{
+  "passed": true,
+  "instances": 550,
+  "devices": 6,
+  "parts": 352,
+  "mesh_definitions": 193,
+  "tolerance_mm": 0.01,
+  "tolerance_deg": 0.001,
+  "errors": {
+    "f3947a31-952f-5d1e-8bd1-5de9438bdb54": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "c20ed351-afb5-577a-a984-88b18e0ec1ed": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "84935074-6c79-5bb6-a6af-a540b9e43b8e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "1849ed82-0ef3-553a-8a0b-15b029f26bb5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "726590a6-f75f-57e0-a2f5-138656be5c51": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "7c3f417f-bbe0-523b-b804-04ec6ecf541b": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "3970c991-19b8-55cf-99fd-f6308b7d448b": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b31871bb-90c3-54f0-bde5-28d8f2afe9ee": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b3fe6e50-14e4-5533-8fd5-a37f2c89796e": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "9fe889f9-6c17-5593-8892-dc2267b1a54d": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "5a0180f8-cb6c-54ff-8c8d-9529807ed42b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ab0d039a-96f7-586f-b712-f27780354e22": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "b0a1f331-25fb-5d32-94c9-c94df9f17b0d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f6c645b6-d4db-53e4-8016-9e12f97f4a17": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "253b6c88-604a-5116-8b45-8f5298eab6ed": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "4aebfb32-10f1-5d22-94d8-059df4166d9e": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "1454c5c4-eb1b-5c44-b30f-4c559c144643": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "17e1f19c-61a7-5ff7-93cf-ba07b93b002c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "a56de3bd-cf46-52cc-9ace-9e72e8f74284": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "f81a18f4-b66c-5192-bbe4-4c1ba0123e44": {
+      "position_mm": 3.14018491736755e-13,
+      "rotation_deg": 0.0
+    },
+    "61d0c255-177d-5949-b53e-6c7de73972cf": {
+      "position_mm": 3.14018491736755e-13,
+      "rotation_deg": 0.0
+    },
+    "aabdf8d5-ff69-5721-9372-0657fb0f9a5a": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "03b327fe-a58f-53c4-84a0-1c59f090ab77": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "f76d7adc-ea6a-58c8-97e8-255432917669": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "9f4379ce-db8e-5fb7-9ffb-a0ef775e166d": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "c459053b-cc5c-5d52-9f57-165cbca29fca": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "eb1d31c0-ac0d-5805-b688-2397de593358": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "0fddf73d-01b9-5455-a2de-5d878a6c019c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "aa5c8fae-2d37-5829-baf2-d0759a11b287": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "45bc29f9-27a4-59a5-919b-851243cd80e1": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6b7bdc9f-4823-5111-8068-3f7d36adfde5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "895f97f6-4b2b-5a44-a0a9-c12d08a0036a": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "360ec6ff-7186-5696-9001-137b87ce454f": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "ae13a780-c464-5352-aa3f-8f3a28b9a837": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3c5e85d0-cdcd-5bf9-8a22-bf1d2841142d": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "0a2d45d4-6e34-59c4-9af6-36ff20c0d9ce": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "afda4461-879e-5a05-8c95-72515a9429b9": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "090c1de3-1b04-554f-ac57-56be3466b20c": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "30cc8752-61b3-57d5-a434-6d614457be7b": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "9baed002-05d2-569c-ad13-bdaf4059dc48": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "9aa16043-47ac-58ac-ba56-2b7a7af496b0": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "eae216e1-a6c9-5ec4-91e0-f9c81c5c885b": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "924c7561-45e1-55fc-88e2-2224b5c96c59": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3ca0a51e-da53-5a0a-b99f-dde20303dbbe": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "c2c61208-9558-5f9e-b59b-211c781cb8f8": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "03d13f48-d227-5a71-aa9d-fa5a4a3d4209": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "30984bef-d443-5f2c-9cda-ad09c78b1432": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "360bf87e-026c-5ee3-973e-f4dc17b1a937": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "304f81ad-946a-5964-8c6b-7c6803281ee9": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "2de57319-011b-5831-b4e0-a85bd6f0e7cb": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f60c747a-1508-55b6-b794-7585f7bb9c0d": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "21927374-aa88-5174-bebd-27a7f8643321": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "cf8c6ef0-fe68-5459-a662-debf8e571d97": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "51fe5324-63d2-50ca-a16a-35071414a51f": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "9018329a-3657-5c52-afbb-04e2d55374f9": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "9cf09acb-0fa6-5162-93d9-d8a00fdf7ef7": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "8bec7c8a-099d-50a9-85ec-993db0716c0e": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "0b1fe400-538e-590b-9a58-b12957e3107e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "19c09392-3805-5d9c-9066-fb47d32b2e13": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b2bd6e1b-08e4-5876-a9b4-c642f52c04ac": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "2e43828c-faf4-5c67-a32f-4db2e17fa32d": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "5e1881ed-e79c-5c72-abbb-365a298b3b5c": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "c56ded43-2f56-5689-824a-cffea8b27679": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "0412eb11-3e16-55f1-8c02-f1a411f06e2c": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "89b5e37b-380b-5cab-82c1-545d3722b763": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "792e8b0f-b145-5bbb-8e4d-b9e1368b0df2": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "ab40cc0d-9230-5cb9-b3b4-6dc2318a900a": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "3cfb2e2e-285e-5f3d-8312-e23b79d0f7b5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "bd4dcb65-3269-5cca-a0bf-01709cebc510": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8bbceb22-ca1c-52f6-a9bc-a9341fff83fd": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "eba3aec9-9f1c-5404-87c7-9f7f88730df9": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e24c6423-5eb9-59b7-99d3-b2126757e84c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4e0cfc96-d627-5d4d-b9c2-d672381eb707": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "0e5afcc7-6b0e-5cfc-a6ea-ae8d8ce3ab9a": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "6b9185b1-660e-5c13-a508-2962c63fcecb": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "9b2d7cd0-aa86-55f3-9edf-77ff39bd652e": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "b346434c-d6e7-56c0-8d8c-dd4fb2e3c813": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "de8fcb40-3abb-5042-b993-abef7237f315": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "0e474fc4-2940-5b5d-a0fb-bf26cebbb957": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d04eb222-c832-5ba7-bd96-b7bd65799394": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "551320e4-8fbe-5435-9385-eb94824e7561": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "7b970160-0ea1-5266-a523-38b1a077d906": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "2de86017-ebca-5228-b730-9a77174ec86f": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "afdfa67b-1574-5664-994a-e685ce2b0fc2": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b909d8db-98c9-5dda-8d01-ea53ab5a1e05": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "bf417eb6-0e9d-52fb-bb15-a981a5d652b9": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5aa927d1-7436-503e-9689-a95859e42a89": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "f364d63f-93e7-531e-a3dd-50602e080649": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "7b983d6c-dc0d-5809-8710-152c691aab01": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "bf304e53-66c3-5743-a409-845ff8bd11e2": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "a3ff9b11-50a7-5507-84c4-2ccecea48f10": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8d2602e0-fee5-5c53-8719-a6521663bd18": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e25a8f35-8c96-526c-9d45-64507ea67389": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "c41f6c57-394a-58ea-b5be-e325e306a3a4": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "514879d1-1834-5c1e-8559-a67621c72990": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "56149465-2384-51c4-a6bf-3bbe0501fab0": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "a0884578-a9b3-5f9d-a393-d67851761850": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "3cd4bf34-4588-54de-a9ef-62f02b3954f3": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "731f7982-0c7e-5600-9b15-24dbf5656ebf": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "f8e2b01d-9ab1-58a1-8e1a-8932ce364c78": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "1e90b4dd-a03f-5356-ab6e-b322f6b0eed9": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "6421b1bc-35d1-5b5c-96c7-9d23ff738986": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d4b4fcd6-22b9-5a6b-b1af-2f289f52c519": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "97a957b7-3260-5cd8-97ca-a02c66ab90e6": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "62c5e54b-8a59-5949-99e6-6a081cf4fbc2": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "c9f829ce-72a7-5b91-93f0-1ccfd2839ee3": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "bcc74716-229e-5f78-bf8b-2328875b9ed6": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "401187c6-1cf5-52e2-810c-c3d7870ed3af": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "fabc0608-5a6e-5338-97f4-73e8945f00a2": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b3d51472-2d80-569e-82ad-ea1de2647005": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6eb490f9-12fc-5b74-a541-498d80440d00": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9eabd556-8e20-5b6d-91cd-7ce09726148c": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "c89ef7aa-265a-5f5a-b7d8-440297c05e8d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4137fdc3-0969-509c-828a-ade91943166c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "62e0d8ec-8fa7-559b-a0e7-eb61aabf9e9b": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "b510297b-5101-5cf9-8923-33b761574e5f": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "1d26f1fd-4aae-5691-9041-0c44965546b7": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "98ac4ea6-98ab-5c8e-911d-4072eb62dd5d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "03542cbd-04e6-5f47-aa26-a1be73e2f548": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f503df3c-d39e-5464-858a-2026289d52cb": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "1a8032b0-c1f8-5139-b76f-ce6613fa84d2": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "66fe5f4b-acc2-59dd-a55f-baf775b2a1e1": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "a3bbfa10-c310-5c11-83bf-842259099296": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3e29a3b7-8ead-556e-b34e-bf3cd18718cc": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "20256e32-36fa-5373-b897-92569f4bc8b5": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "5f38ad1c-26c2-5b36-a05c-cc5ce97ff963": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "15e2ac18-c9f7-5def-a738-5c30f76fca00": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e980bb29-9630-568c-a039-aa5135685054": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "73dc1638-54b5-5646-a5b8-ff29ab597db4": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b43bc96d-2142-59ea-bec3-a8d036c4ccc9": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "d4756e71-0232-5a97-a86c-e1c83ecddfdf": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "5d2bd2d2-d5de-5fda-a02f-0084163139a5": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "0560e4df-eef8-5c28-8628-97c55f292ceb": {
+      "position_mm": 8.881784197001252e-13,
+      "rotation_deg": 0.0
+    },
+    "2f69809b-07f6-5b72-9f34-cba9e360d399": {
+      "position_mm": 9.155133597044475e-13,
+      "rotation_deg": 0.0
+    },
+    "44cb73fe-351f-546d-b97d-0d0d950da604": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "190f4e42-1c71-5fa7-93e9-c5bf17f010a6": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "52dc6b5f-4524-522e-bd6d-b52d86330cea": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7b025e5f-970e-51bc-98e8-f5f8e3cbb0c3": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "0a4b4172-1ee8-518a-a169-1b4dcebcbfe2": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "90c8e815-0d42-5d86-be56-e7796a0035a0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4e6ce010-97dc-5c98-a854-9eff2bcfb16e": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "bff1a93d-61e9-5bb3-8602-60d1049184d2": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6524114d-9b6b-57d9-9220-2cfa3de988a1": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "ed72a0d3-2d37-5af2-8e1a-6c539332c5ad": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "dfb4e2f2-757d-5808-be4c-95633bdd282d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "aca67ba5-16ed-522b-82f6-d58589e1ded3": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "de143038-7ccf-53a1-a60d-26671fcdbe82": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "17160740-e2b0-514f-8db7-e5b3eec3ead1": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8fa4d49a-3c0b-549a-b31a-ce2ae65c9d57": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "39d87710-fad8-55a6-b489-64350efda080": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "24435749-e53a-5c10-9e7a-e9343005b93e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "fd090055-435f-52dd-a9a4-658f7722aa83": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "bc640b84-2b0d-5573-bbd6-8434c7eb713d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3a7f1dc0-bcbb-50d1-a669-f17a0d1f022b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "30d0093a-9761-5239-be31-c214b32f4817": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "bab379af-5b60-5c5b-ab33-ca2a8ca4a6f7": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5ac17038-6018-59e1-81f6-c97f5914c381": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "f65bd6cd-5442-59ce-a3a4-9b442bd20257": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "36bbd239-b429-5159-82d7-32d7f7ad62a8": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "0220ed39-510a-56e1-b8dd-2e37b4659a4b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "07507d5c-dfda-557d-afd9-2842f9285983": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "8c66c09e-1861-5eff-a080-47598da8356e": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "72986cce-617d-5698-9d3e-b174e28fad77": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cc7f49fa-ed15-51b4-94af-c4e394590e43": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "710c5573-fd5c-5b38-8e5f-91a696b0ef40": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "584a72b2-2d4b-57d7-89e6-57bd5f3d25df": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "321081f6-eac2-587d-969e-13ea23ee97ea": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "8bf901f1-8273-531b-b00a-4768bacdb898": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ad0740e3-28e9-5076-a1d8-097a16b42d66": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "438ece95-7944-556b-87b6-8cfa77f6191d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "fbed6984-5809-56a8-9712-5ca6984e6750": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "8ce3f20a-7688-5730-89da-33f4719c9a12": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "77627cf9-d3c6-5ca1-8c9e-33efa2137f40": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "b734ba58-bc61-5802-ba10-524171ace7bb": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "4785cd2d-882b-58e5-a7a2-04bcfdc885b5": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "e0fef59f-24a9-5804-b8cb-aa74537a2a97": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "56ae9a63-735b-5ae6-b369-d50ccb61f32b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d9ac8d47-a034-58b0-9308-dce85a9b917b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "44adf1c6-1bf4-5d42-8550-fa38d0cb3253": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b4c379e0-c67a-555d-8d33-9bb4b5b23dd1": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "fa9c088c-a27d-5312-b8c6-901e6dc9872d": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "dff827cb-737f-55ad-80d1-c6c93da31671": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "800f7a70-4f76-5ae6-9678-14d220a5f4e2": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "f7ee71ce-9a22-5eee-99e0-d695fe7aacc7": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "51df99f2-f934-5922-9562-b9234a344be8": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "229c2609-d6e4-5677-8072-fb58b4a15ffb": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "7b351d7e-e436-5797-8390-4b9c19b53097": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "63162920-4409-54fb-be97-c736c024c300": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "b9420c9e-0d9c-52b8-a6f1-523b55e41205": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "a5e8c20a-747a-5bd6-baf6-7c20bf6a06d4": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "0296f8a9-c633-50cf-a768-b28c632cc07d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5a89e460-3a06-5557-afa5-e4032cf4381f": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "faeed76d-0b8b-59ad-8c65-7c96658e1ed0": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "2f957faf-b328-55cf-970b-bd23e62bfd2d": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "2d7558f3-dcde-55e1-b44c-f3962ad27d10": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "fc6fb38c-a849-5bf0-959c-fc9fe58e60c7": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "45c17ae1-0813-5382-8e94-4d3d05c5b359": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "19b0aff9-465f-5e4e-92eb-449c8fd50046": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "b5bfd5cb-3afe-54c4-ae1f-7d87b384bbeb": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "cc6a51c3-3d5f-554c-9c1f-6b84947bfadb": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "20d996c7-63fb-51ac-9add-58c62c5cc8d7": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "622a53af-4276-5e93-a608-64b13888feeb": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "49ca0584-7ca2-5bd3-bfef-9e8b961cbefb": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "29b8cda6-f28f-5d7e-8295-ae134ab8c615": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "fcc4bff7-707a-5ace-abb8-464dbbbbddfc": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7eed62d9-f4f1-51bd-a7af-2a9d9fda385b": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "300fc723-3a52-5a3f-9294-4971efab4ac4": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "da9802cd-93d2-5050-934b-f24eaa017178": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "550219c7-9b63-51ee-b90a-2470d7fa8d8e": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "28993620-13ed-5238-9c0f-e6a98fdf365e": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "36435cc0-9ff9-5973-908f-5db451e56146": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "18b155e8-52ca-5635-abd6-0539c4510c76": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6418d3dc-e1cd-500e-bb05-a93c236ce2be": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6165b51a-68e6-5114-9fad-ee15d6ffc13b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "14e7da33-eea5-5c05-b4af-36815f2d165a": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "acb61f7d-d45f-5c96-b430-a7b1583aefc6": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "41ff97ee-1019-5d2a-851f-c0d1aab14439": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "cac71ad6-86a4-53b7-a4c3-869229da5fe9": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "0825d0d5-36a7-5dec-ae6f-1cb343f79e81": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cc374c10-28c5-55a4-be85-ad5eab292b23": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "07ea220e-aa31-55fb-9672-d3b82517b17c": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "b18b368f-8fe1-5099-8d84-6e9827ba08d0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cbb0461f-8019-5462-93e1-2d80300c6d38": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "34febf14-efd6-5448-9424-1eeb8d82ef2d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "216244be-3904-55f7-b125-bb26e8b15f88": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cac17d9f-7de2-5819-8c2b-255f8a6c9d6e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "0784fec5-4d60-5b76-aee7-faa33de50ef4": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "26f7231a-3f26-5e8d-bd76-b94775e90334": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "40f50c76-e511-5079-839d-e0070de13a8f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8a14ed7e-76c6-5056-8342-133341de6b3d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "aa901c5b-d9e5-5e67-9b90-b121602b1342": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "373a41af-1d3e-5fc1-af31-5de4230c88f7": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "efdd7547-27a5-5422-9d35-ff72c649fece": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ff10a436-c0f1-5d7b-a8cc-e0833d4a7e56": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "0f18badc-7439-5db6-a10d-6b63b2e05a92": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "5b1242f3-25ca-55fd-8b24-18293a10d773": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "ec800732-5002-52d4-a2c1-6de49e92b00d": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "62845e08-c566-5395-ac76-2f0747a65539": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "01c1e367-2c2e-524f-8e7f-2cef5ee4300e": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "b81edbf0-9023-56b3-b096-2e9796901bff": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7d4ffb0a-2428-53e0-9123-62dbd32074b5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ff906671-458e-5fd7-a7d1-2202d3ac6633": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8dbbf47c-55cf-5de5-ab71-5a9ab286b096": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "75055bb4-5acf-583e-991b-fd686fb35d5c": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "5c932788-c556-5f83-b942-5fce7e556169": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "2b7c4b41-ce63-5bcf-b5dc-e6420df63f2d": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "24aa4349-5743-5312-b42f-1977cac65b5d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5551f60a-47f5-5ea9-bf9c-20b1a1c8a60b": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "117fc955-734d-598d-8158-b694a09d6c59": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "52398925-99d9-56da-b379-45f8c4dcdfd5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3f3ddeb7-2e4a-5da9-ac78-4bc9e2cb507d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6c8c0671-f20c-5192-a272-c625e3a53ace": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "ce6a2717-e936-5d3f-83db-5c42306c521b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e51869e0-344b-51ad-a7cf-8e48b2d3ef51": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7909af1b-7d43-51e6-9b09-ad6f310cda7a": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "45402366-ac3a-52a8-b5ec-645a95f0f422": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "4ad3cb48-56ea-599c-a593-ba41eff2c186": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "cbdd6092-e69c-5a12-aa0f-f8030268fdf0": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "6b393e77-c824-5e9b-a561-bf9da815f1b3": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "46f96379-9b67-5ae7-a095-0b1bd399b655": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "cf3bda94-301b-5021-a4a4-177d8bfff1bf": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5dc8f699-c655-5483-99cf-57754850df5c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ab887c5b-fc11-5b68-9df5-58f3c0c2ce9e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "eadb1261-af15-52a5-925a-deceefa6f377": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "9b2927c6-0804-527f-adb4-a7327c68437c": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "fa4b6788-030b-551f-bc26-67c1a0bb8284": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "b7cc50ca-f740-5083-947b-c61eb0b65294": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "133802f0-908e-593e-9629-9b246a49b415": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3f0b0210-2349-573b-b5ea-285fc13816f3": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "291cdc45-fd08-502a-8256-31e68ac3de3a": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "35c023b0-caf2-5334-b6cd-a1d05dc52b11": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "be7e256c-f3ad-5e75-8aae-f72e6eaeb174": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "f97e22ee-eef2-5355-93ab-8debe4e3892f": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "d2c833e0-9342-57c4-9077-7978deefe196": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "3704c0bc-0c93-55d6-b7a8-e56eccb7ab78": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "dc499329-fb76-57db-b876-c466f87e4972": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "ebcc7df2-1ce5-5530-95be-632a9d451e74": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "ccc334bd-6514-55f5-a23e-1d406c7fd9a6": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "414abd01-dc6f-5b5e-8d1e-9e40292f1966": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "53422e2c-eb26-53f5-ac45-a8a19f80b4af": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "17d82d1e-ed52-5c71-89d2-a2ba2774fa8b": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "9f5bfa0a-edfc-59c1-8f26-54d5d1003e89": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "2e95f1da-0b24-5cd5-a840-199efdcba662": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "0b507055-cf3d-5fd1-9ba6-292cd76736f5": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "9a0eede2-3774-57af-8971-de4eb0f62a45": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "51453693-d8dd-516b-966a-b7456255fe17": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "dd8e019f-b16e-5329-97e4-300bb5d80605": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "46f9334c-a0c7-5e38-ab81-d848b254b232": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "9e0fcfe3-d6b8-5333-b9ff-a61c3b5af809": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3348018e-8c05-5319-b168-396d831f45c7": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "d5b27abc-dfae-55b1-9b37-4cab868fe63f": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "92f95074-c5f4-5899-b7b0-212f0f6c63a5": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "05581325-fefe-5be7-b98a-81dfb97fe784": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "90e3542e-9635-55b2-aaa9-e95ba7d88d9b": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "73238f78-cbf4-5b87-9d58-742f35bcb845": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4ce8c49b-9fe0-5559-8145-a1d63641c361": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4ad1cb8e-a018-5eb9-ba02-bf6bdcc06fba": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "a1c27a7d-9344-510d-8b91-cacd25b03bc6": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "547f1e51-953b-5162-8edc-f39e975aaad1": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "0e059305-6802-535c-bc2c-73cda4685715": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "60c099a2-fb50-5cc2-8927-1189940387ea": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "a5bdd55b-6e86-54b6-adfd-230798986ed5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d9a2cceb-5c04-57f0-853f-cff99c821ea6": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cdadfb86-904f-5533-9f5d-851c13718cdd": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "52edc42c-d5c7-5a50-b788-383a94e8105b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "b37fa229-83d2-54f3-aaa8-32e5c9e889b0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "07cface5-577a-5e29-b219-afecf27c83b8": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "0248bb5d-981e-53b8-89cd-a0a1f443f0b7": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "a486219b-08c6-55d6-b49b-9adfb8e82b80": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "98e32fc5-0e01-5be4-b4ad-15e644f9ad65": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8b6682e7-97b2-5f11-9427-cdbb52ad3e66": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "a2d59367-bad2-5e6c-9582-0c8fced3717b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5c9f48be-420f-5a45-902a-8984f52d90fc": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "61e5a335-3809-575b-948b-9025d2ba1c5c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "2cb242a5-799c-5688-a363-1a8286a84417": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "02b616f7-5615-51b5-8b9f-e15b06815a25": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "81dc1f95-8df5-556f-98be-cf7feb39a121": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6b98c155-6cb5-5e7e-89b7-2c892a8c0b63": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "246fdd95-22ae-58a3-b6f0-41ce47cdd84b": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "bc332ebf-408f-525f-bbf0-5b40227c53a4": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "bd378fc9-65ae-5c81-8330-409f322ccc29": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "6265cd3d-f704-5c77-903c-2e30d289d815": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "4c263ae1-f487-5180-89a0-86461cf0163c": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "8654cc94-a44a-53e4-96da-70c8c271b05d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "02a529e4-ffd3-54f1-851d-4cacc33e08c5": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "0b724635-88ef-524e-b8d8-10c207497fc5": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "9f056532-cbc4-5d43-a4a3-9c58c02c594b": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "4c157719-c247-5641-9b73-c64e3d8fcd86": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "8ff52f88-d2ac-50df-898d-9337fa874513": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "6bb42965-12bf-5b6a-9d2e-ecf515d35d89": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "e8fbe329-7a59-5b05-9e01-0a6bcf7f8f68": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "d9251b09-2a46-5725-b388-edb52a5a9c05": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "9a3d92fa-fb55-54bf-8274-66515b885e0f": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "1378867f-1905-5f13-a59b-4650cf9a8bc1": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "2fb924a6-cc8d-530c-b8f5-bb915f0be743": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "4afda453-9695-528a-b213-ee3371a056af": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "fc3edfb3-ce2e-5dd8-9337-4f01f80ef910": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "8263b0b0-786e-59a0-a775-9160f5f2fd16": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "a05d3361-6249-5e59-962a-9325c8ae3995": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "dfdf7066-0f0b-5ca3-b793-b5e0b7be531b": {
+      "position_mm": 7.691850745534255e-13,
+      "rotation_deg": 0.0
+    },
+    "7dbd3034-c962-565c-9e7d-d09ff8fda980": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "180734a6-f0b3-54c9-92d2-18836e0c5e13": {
+      "position_mm": 3.14018491736755e-13,
+      "rotation_deg": 0.0
+    },
+    "eee19deb-c0a9-5694-b147-d925b7858739": {
+      "position_mm": 3.14018491736755e-13,
+      "rotation_deg": 0.0
+    },
+    "a5d51c6f-3a3f-5156-b909-a31e6ff3040f": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "e391d6a1-27aa-58a7-9d31-e0aab213fd37": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6f647755-9b6c-5d02-bda6-c9619cdd88d2": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "f69ed1af-2c09-54a9-b602-dde526b47e1f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "1f1d6290-e3c5-516d-95ec-c6930e6d2822": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "c0cab6b0-8839-5f77-9721-0843da368833": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "72c7625e-d0a1-583f-92c7-781812a10319": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "0cda2117-d9a3-5b22-a085-b0d322bb69ee": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "b2d48e88-286a-53bf-90ad-ddd05cd09b06": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "146f41d8-0357-532f-a01c-250db1046ae7": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "3eebb4e6-4bc7-5cba-bb69-d32d1d631af6": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "87e849c4-67b8-5ccb-9778-8db6628cbc98": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "bb7e6174-1584-5b5b-bb72-aebb8a7f41ec": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7606d3f7-5de3-557e-bcee-af586eacd0f7": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "89832d1e-e818-5e1f-a2d9-fa3d4f81875f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3a26df5b-d56a-55cf-9f92-93a5f31df45f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e6a69d54-64aa-50b3-80df-3b27a81e9969": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cacdef38-ad84-5219-baa9-9d545805e0e1": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d580671a-4bc4-54ed-bb3e-43f9da9933d5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "c46c0bea-a388-5d31-be73-332fe73c62c6": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f8a77483-af56-51ba-aac9-4039070fcfd3": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "1144ac30-38e4-59f9-9679-9f6f7334a154": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5609de0b-db9b-510b-8aa0-4db42a1cce4c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3089f654-09e0-5fc1-b265-86803edcd8c0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "06c33861-3469-596f-a280-47ba478dfced": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6e6bd4ce-8c5c-5140-9ae2-2d0dcea039e1": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "02573783-867b-5e95-b7d3-2a682da6cb58": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ca65d3a8-bad6-5a2b-8214-1da204961e44": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "38c61971-1a6c-5425-bdfd-eb3503962208": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "2723f0b1-8ef8-58bd-8c03-5d72f75a030d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5b40dfae-9480-5cae-ab00-53036c0100ff": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "c3a806fe-12fe-5a9a-8290-c9652ee567f5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "808558bd-aa20-50e8-a098-909e3cbad195": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5418163b-1e9c-5afb-b54d-af11db65c809": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "abe17ff5-0f56-5e1e-b53b-ebc8ae353bac": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5ccd7eab-e0b4-5c78-a285-5ffe1958d567": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "aad37a75-ec62-5ef2-a93f-54aa04ac6e66": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ea7c5456-1acf-5098-8909-26ad0ab24320": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "c1117718-7bbb-50cc-bd1d-16c57f6d725f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9706b2f1-8475-52a6-8800-2da4314ca0ea": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4b87a9b6-9520-588b-ac0d-128dddcb1ea0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "51af0ac5-4b39-5ad5-86ea-9ddae4b2f0e7": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "95d5f9ea-0112-58c6-8221-c06eb74bcf42": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5fa88f08-dd75-56fe-9736-627fec724081": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9e7741ae-3604-5b29-a039-54c2d0511694": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "27b39f09-7e6e-53d7-9114-1843282d5583": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7a5cf1e5-eec6-5f91-87c8-3fbbd180ebb8": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d943cfcd-28aa-5b86-a87b-0db05f0335e1": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d5586f87-5263-502c-849a-3118e8fe6e0e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8d641866-b55a-5f07-b7e7-4d7b414f60a4": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "b0215cd6-fed3-5e21-a379-668db84f388e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8527c523-b844-5343-b6e1-8c68f762fd08": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9b394d3b-f0c6-5d4e-8105-f81cf44b9d05": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9d0cb291-51e7-5599-97fb-51f57ba01351": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3ecda547-1321-5c48-92a4-cfaa4192af4e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f32aadb8-7b9a-511f-a241-c2cb39e7dafe": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "de64bd5a-ff2c-5506-8848-608cdffab7a9": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "fcb29afb-0179-57a0-9835-e7e75c17a51b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f70088d5-53a3-5ade-a9fe-1830b0640eed": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "bead7214-6d87-5536-8f58-132cde690451": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "46cf1061-2e81-5959-8118-ff5bcfc58c22": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cb998344-b944-5e0d-8dcd-c9089286c230": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9e0ea4e5-c571-51be-9f7b-3ec8fddfb237": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f8230905-010d-5e1e-a1a9-6bb704a1c349": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "734cdd1a-013c-5156-bb7b-5819e5b61b0a": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "89e9dd76-4009-5460-91c6-a18ddbb2d577": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e3eaa883-4579-5789-bf2b-bd60b57fecaf": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3d3f91d7-eaf5-52b8-b126-7027fed01177": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "30e07de1-8b28-5fbc-83e5-841821e4c617": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "b94e7bb6-a949-5747-ac66-8beb966eee5b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3bec9342-255d-5dfb-8784-77ff203986e0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "57b024ee-6389-5341-be00-72b001b52a3b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "55da7777-f42a-5c40-84b5-58acd253ac56": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f438d9a6-15f4-559a-804e-c0865138e5d4": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8825f585-9e97-5926-aec1-e64640e753eb": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d9b42e6d-cb1c-5703-80cf-537e405d4255": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e6de8479-ecc2-54c0-9fc8-6678b18ec6cb": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "dbd42dc3-c2a2-51e6-8172-46da0e79f52b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6bc7db81-05f8-56c6-916f-0f1e0cd37e34": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "fa9bb7c0-3b10-538b-ad5c-6af17e2b3696": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4c1730c0-df00-559f-a2c3-c4f89bbee08a": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7922a377-6be4-5049-9345-e24b23138faf": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "702313cc-3b57-5445-86ab-0ae535360a2e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ba34846b-d51a-54a4-8358-ec40349b9162": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "118ea8b3-849b-527b-8f57-6e02ec4d1d8d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e98a1441-8713-5c8c-94f9-7b3acf341dfc": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "018568f0-d476-5fa4-9c7f-736f0b3347f0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "84cb695d-3c15-5262-8b76-f41428cab913": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f11ce55b-4d1c-52d6-94db-8c9b755c104e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "37c64435-ea3f-5974-bcce-5dfe4d260151": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "db73fa90-dbc3-56e1-bd23-3dc1f141c488": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "2980f08f-b4da-5076-ade8-d4e174b20b71": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "35270ca6-2ebe-5b8d-b3ce-9d604d5d0527": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d531ba50-23cd-5ccd-863a-efd3f7062f09": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "48a9370b-27ed-54d7-9aaa-90ff20c086ae": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "dbdb74ad-6c6a-5fad-b0ec-9cb398cdb8f7": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "fe9bdb98-fe96-590e-8f5c-c383eb895188": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "96ece8d4-9b00-5cb9-81e5-29a92c8ec6a5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "a6700647-b24d-58a3-afaa-ceba03eac3e2": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "365f3acf-9d1b-5b83-a7ee-22b53546607e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "38b1f8bb-8146-57e9-b15e-beeb354e4ce8": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "d03f2c17-8bb2-597b-bc0b-de877d7de44f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "086cc31a-fba7-5f01-ae09-4776a9b9540f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8892d222-7d30-5d67-aa0e-fe9743c6e5b0": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8dc3b799-2d0e-55b6-b9c5-775b1a537009": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3817ba6f-8f7d-5fd8-8ca3-6ae4fcd6672b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "0252e8cb-6e50-553f-a51f-32a794d1f81d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5fc574e8-b4c5-5052-b3f4-9db76f0676ba": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "62514816-a2ff-520c-a99c-f67d5313fd89": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "2155bf25-7c01-5f1d-b216-47ba8ab71afc": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "47451a05-e28d-54f4-9e24-163643b2d973": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6004c9a8-25bd-5492-8c85-6d7f3e9c3cb2": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "2fd0b467-fbb1-5170-a5ff-4fca387d63eb": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "db5d7c6f-71fb-5009-8fad-b4078331e882": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "afa54029-5c73-5057-8b54-43f08775d7ea": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "33de1a98-721c-5f8d-891f-90836199d026": {
+      "position_mm": 8.950904182623619e-13,
+      "rotation_deg": 0.0
+    },
+    "dec45042-29d8-5405-a5fe-7233838c4086": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "5665d790-fda1-5416-ad93-ee201609d6eb": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "87a91565-4057-5940-a9d6-d5cbdb53ef2c": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "deba2681-07b4-543e-a6b1-3d972f374d56": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "0af5da1f-9fb4-5c3d-8dd2-96e2d5a0c571": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "4d619135-6bd1-52b8-85e7-bb16f5a4244d": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "275be8b4-4c08-53cb-8a00-cde5500b3b13": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "b69fbd1b-a067-5809-965f-0b459711da62": {
+      "position_mm": 1.1102230246251565e-13,
+      "rotation_deg": 0.0
+    },
+    "f0db3c14-a6bc-54ea-b969-8cc7cfdb1ffc": {
+      "position_mm": 4.577566798522238e-13,
+      "rotation_deg": 0.0
+    },
+    "4e9cfdaf-fd44-5204-84d2-0b33cb2a0663": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "e2ed69ab-ce3a-5d69-9ce5-8b3647fb4bd4": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "8abd69df-2998-5600-a54c-88507b7952c0": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "fb06b041-a9f7-5d91-b164-7bc456655df7": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "549c3676-2c6c-5028-803f-e039a6bdd576": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "1caccd81-ed50-5468-ae34-1d52f96dd2c1": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "8382f8d7-8e93-5984-a223-22505a859d1f": {
+      "position_mm": 4.440892098500626e-13,
+      "rotation_deg": 0.0
+    },
+    "a622872d-bfba-5122-91d7-83d69212385e": {
+      "position_mm": 4.577566798522238e-13,
+      "rotation_deg": 0.0
+    },
+    "283902ad-eed6-5f79-8e24-c5355c83f1eb": {
+      "position_mm": 4.577566798522238e-13,
+      "rotation_deg": 0.0
+    },
+    "cfd88377-4f90-5065-963d-3e540cc06197": {
+      "position_mm": 6.377745716588144e-13,
+      "rotation_deg": 0.0
+    },
+    "d72fa4e8-5c13-5b1a-885d-97b82a5f4ceb": {
+      "position_mm": 6.377745716588144e-13,
+      "rotation_deg": 0.0
+    },
+    "82809c66-112b-5198-b6de-8ebcf148ff61": {
+      "position_mm": 6.377745716588144e-13,
+      "rotation_deg": 0.0
+    },
+    "7aa354e6-2a82-5309-9e9b-df6f2509d45f": {
+      "position_mm": 6.377745716588144e-13,
+      "rotation_deg": 0.0
+    },
+    "09aec2ae-41a9-5342-9714-bd0d03e5324a": {
+      "position_mm": 6.377745716588144e-13,
+      "rotation_deg": 0.0
+    },
+    "fb0e8c66-dfd4-520d-8bfe-abba02844b37": {
+      "position_mm": 6.377745716588144e-13,
+      "rotation_deg": 0.0
+    },
+    "71e4ca0d-e093-5581-b2ac-103a9d7fc857": {
+      "position_mm": 6.377745716588144e-13,
+      "rotation_deg": 0.0
+    },
+    "5009a4e0-acc2-5995-a167-4240f3384e99": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "a392437e-97ef-5ee9-925b-0bf7e8722d53": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "79daa55f-8cf5-5d11-9437-30a319b838db": {
+      "position_mm": 9.155133597044475e-13,
+      "rotation_deg": 0.0
+    },
+    "98cee024-8432-5d7c-9c8a-b86fac2e9e0a": {
+      "position_mm": 9.155133597044475e-13,
+      "rotation_deg": 0.0
+    },
+    "c7ecf808-e414-5c88-a547-06968a753162": {
+      "position_mm": 9.155133597044475e-13,
+      "rotation_deg": 0.0
+    },
+    "9bf982c3-97d8-51a3-9ee5-feb9af9bc768": {
+      "position_mm": 9.155133597044475e-13,
+      "rotation_deg": 0.0
+    },
+    "a7b4b770-9f13-539d-8142-e99c34475a8b": {
+      "position_mm": 9.155133597044475e-13,
+      "rotation_deg": 0.0
+    },
+    "d90ca81f-60fe-5885-913b-d68edea18edb": {
+      "position_mm": 9.155133597044475e-13,
+      "rotation_deg": 0.0
+    },
+    "1d109e7f-9147-5a8b-af70-86e3f6d73213": {
+      "position_mm": 6.2803698347351e-13,
+      "rotation_deg": 0.0
+    },
+    "a84a5fbc-8907-5ebd-98f2-62c4c55637eb": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6b306216-ade5-5dc6-a8c3-5769546c6b7f": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "34a426dd-daac-5ccb-83a8-09cb2f7af04e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "1c14c404-6837-5b46-b125-2d3e089f411a": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "c36915b3-d8f9-5b8d-a78e-a038c8ffea84": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "1a1a538b-6251-5d3a-b720-e658d802fb92": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "cb0e113f-633f-5c93-8003-ef33767df4b1": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f8c6bdcc-2baa-5543-ad61-32676356b113": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "32388f08-46ed-5ab7-ba55-9c4ddc73abc3": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "12342372-c600-5e65-b311-50a676c6a95d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5d3ba2f0-d131-5001-a8ea-0084524fd5b1": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "79652027-d63a-5b26-924e-b994a51cb0d9": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "ef6bd3bb-859a-5fe2-a314-4a255ca15166": {
+      "position_mm": 2.220446049250313e-13,
+      "rotation_deg": 0.0
+    },
+    "2a662ec0-c7f3-5d0c-ae3e-b76e692b4845": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "2dac76e5-b408-58c8-acba-22c0d4dd18a1": {
+      "position_mm": 4.965068306494546e-13,
+      "rotation_deg": 0.0
+    },
+    "a6753960-cf60-58b8-8fec-7d819d58c225": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "a1b0134b-9fc6-5f64-af68-9f21026f16ec": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e3e74584-72d0-5ac9-9370-14424e4526b6": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e2e51009-abef-52df-abc8-0027513cfa3e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "76b44ec8-a7e7-5317-997f-e7e8abcc9478": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "a6b494e0-1e05-5aea-81a5-0c15669c7d35": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6f753460-8fc8-5b39-b175-272578a547e5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "85a7caa6-8d38-5cfb-8063-a5260d576c6e": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "254611fc-1826-50a8-85b4-197672fb19f8": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "4ba9bda2-e124-548e-88f1-58fa7c4cff96": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f9a8974f-c390-55b8-98de-c544f433f940": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "57aa9ee4-ab5a-54c3-8246-d90f21346735": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "7fad26bc-6ade-5124-95ce-f1b77ffb7525": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "5490d5e9-4cee-5fef-ad5f-99f318da2741": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "6d663ed5-2fee-5dd2-8dd8-9fb6193f0c47": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "49e9d6a0-1fe5-5f40-954c-c97517c89487": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "41a161b7-46fc-59ff-b39f-7d382743aa7b": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "a917f4e4-c59c-5b18-8ead-98f776334756": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "e8beb689-25fb-5842-a7ef-86b79697a7e9": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "07aaefc5-7378-5438-b55a-b832163d4983": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "15e00b5b-d681-50f8-8800-8c8faabd9909": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "29270db7-1c0b-5e8d-a80b-c5cbd2704de5": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "415350a5-8187-5558-b5b9-e58d0f955571": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "b38213f9-dafb-5b21-97a9-e7437c778a4c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "88b9e07e-05a0-560e-b485-833a957c788c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "53048999-ad7c-5f11-a7b0-92d5a288c11a": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "3dc2d7d8-85c3-5e19-a5a4-0d6753dc87e9": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "ad733563-81bb-5ead-b0fa-9823f8d4fe4d": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "15b017cd-f3ff-5b4e-b08f-05a8c4f3dbc3": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "f75a8cfb-5019-53d0-b974-9a7e418dea28": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "23ba59f7-9acf-5b6a-be21-2b54a5202242": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "a6e976c0-c788-59be-920f-5eaa37975285": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9f0c3027-f0b8-5cba-90d3-497f5c4564bc": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "9c171149-cd97-54d0-9a33-01b6c12a9c8c": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "8d17b5bd-2a23-508d-b145-b83ac2404959": {
+      "position_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    "49680dd8-703c-5d75-94aa-156e60c01611": {
+      "position_mm": 8.881784197001252e-13,
+      "rotation_deg": 0.0
+    },
+    "77a9729e-c037-53a9-b0a3-71ece3a637bd": {
+      "position_mm": 8.881784197001252e-13,
+      "rotation_deg": 0.0
+    },
+    "243222f3-7f97-5f8d-bc3b-70ca5a12fb45": {
+      "position_mm": 8.881784197001252e-13,
+      "rotation_deg": 0.0
+    },
+    "f19e2006-2e4c-597d-9eba-03f7eaaddf94": {
+      "position_mm": 8.881784197001252e-13,
+      "rotation_deg": 0.0
+    },
+    "2bea7786-f4fe-55b2-95f0-6691947e961a": {
+      "position_mm": 8.881784197001252e-13,
+      "rotation_deg": 0.0
+    },
+    "ccb5c5b6-5ea3-5fc7-a01c-fa0706e7f4be": {
+      "position_mm": 8.881784197001252e-13,
+      "rotation_deg": 0.0
+    }
+  }
+}
