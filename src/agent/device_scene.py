@@ -383,6 +383,9 @@ class FixedJointScene:
                  "enable":{"signal":"run","bit":byte*8+bit}, "assets":[{"id":j["id"]} for j in self.selected]}
         if self.use_gripper:
             scene["gripper"] = self.gripper
+            if self.selected:
+                # Mixed-axis programs start from the measured assembly pose, often far from zero.
+                scene["enable"]["require_initial_match"] = True
             scene["assets"].append({"id":self.gripper["component_id"]})
             for role,p in self.gripper["points"].items():
                 mapped.append({"plc_var":p["name"],"dir":p["dir"],"type":"bool",

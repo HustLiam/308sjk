@@ -287,6 +287,9 @@ def plc_loop(plant, scene, args, frame, clock):
     write = grouped(feedback)
     ready, previous = False, clock()
     bit = scene["enable"]["bit"]
+    sync_on_enable = scene["enable"].get("require_initial_match", False)
+    was_enabled = False
+    aligned = not sync_on_enable
     bits = {}
     if scene.get("gripper"):
         for role, point in scene["gripper"]["points"].items():
@@ -311,23 +314,32 @@ def plc_loop(plant, scene, args, frame, clock):
                 for addr, value in zip(block, resp.registers, strict=True):
                     received[commands[addr]] = value if value < 32768 else value-65536
             elapsed = t-previous
+            enabled = bool(states.bits[bit])
+            if sync_on_enable:
+                # Never apply power-up zeros, including on a later re-enable. The PLC must
+                # first echo measured positions in a disabled scan, and start with those counts.
+                if not enabled:
+                    aligned = received == plant.feedback()
+                elif not was_enabled and (not aligned or received != plant.feedback()):
+                    raise ValueError("位置目标尚未与关节反馈同步，拒绝使能。请先停用并等待位置同步")
+            was_enabled = enabled
             if bits:
                 grip = {role:bool(states.bits[bits[role]]) for role in ("open","close")}
-                plant.step(received, bool(states.bits[bit]), min(.1,elapsed), gripper_commands=grip)
+                plant.step(received, enabled, min(.1,elapsed), gripper_commands=grip)
                 measured = plant.gripper.switches(plant.data)
                 # Clear the previous switch first even if one scan covers the entire stroke.
                 for role, value in sorted(measured.items(), key=lambda item: item[1]):
                     if client.write_coil(address=bits[role],value=value,slave=1).isError():
                         raise ConnectionError("夹爪到位反馈写入失败")
             else:
-                plant.step(received, bool(states.bits[bit]), elapsed if process else min(.1, elapsed))
+                plant.step(received, enabled, elapsed if process else min(.1, elapsed))
             previous = t
             positions = plant.feedback()
             for block in write:
                 resp = client.write_registers(address=block[0], values=[positions[feedback[a]] & 0xffff for a in block], slave=1)
                 if resp.isError():
                     raise ConnectionError("写入关节实际反馈失败")
-            if not ready and (frame is None or frame.presentable.is_set()):
+            if not ready and aligned and (frame is None or frame.presentable.is_set()):
                 print("PLC 回环已启动；PLC 物理反馈已就绪", flush=True)
                 ready = True
             if frame:

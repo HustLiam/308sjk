@@ -108,7 +108,7 @@ def connected_collector(port):
 
 
 @contextmanager
-def isolated_plc(st, output):
+def isolated_plc(st, output, program_name="st010_gripper"):
     cid = subprocess.check_output(
         [
             "docker",
@@ -149,7 +149,7 @@ def isolated_plc(st, output):
                 if attempt == 29:
                     raise
                 time.sleep(1)
-        plc.upload_and_compile(st, "st010_gripper")
+        plc.upload_and_compile(st, program_name)
         ok, log = plc.wait_compilation()
         save(output / "compile.json", dict(compiler=compiler, success=ok, log=log))
         require(ok and plc.start() == "RUNNING", "OpenPLC 编译或启动失败，请看 compile.json")
@@ -166,6 +166,9 @@ class ControlCoils:
 
     def read_coils(self, **kwargs):
         return self.client.read_coils(**kwargs)
+
+    def read_holding_registers(self, **kwargs):
+        return self.client.read_holding_registers(**kwargs)
 
     def write_coils(self, address, values, slave):
         for bit in self.bits:
@@ -193,47 +196,40 @@ def evaluate(plan, timing, trace):
     return result
 
 
-def replay(aml, output):
-    task, plan, spec, timing, st = frozen_inputs()
-    require(sha(aml) == task["aml_sha256"], "请使用与已验证程序对应的整站 AML")
-    binding = fixed_scene_binding(aml, aml.parent.parent.parent)
-    require(binding and binding[0].parent == aml.parent, "找不到匹配的场景")
-    fixed = FixedJointScene(*binding)
-    device = fixed.select_gripper(task["component"], task["position_axes"])
-    io, pending = build_io_list(device)
-    require(not pending and io == spec["io_list"], "AML 信号和已生成程序不一致")
-    fixed.validate_plan(plan, spec)
-    scene = fixed.generate(spec)["scene"]
-    g = scene["gripper"]
-    require(not scene["joints"] and g["mode"] == "simulation_only", "只允许单夹指仿真")
+def capture(plant, scene, spec, plan, st, output, *, observe=None):
+    """Execute one frozen plan in a new local container, recording PLC and plant separately."""
     channels, _, _ = build_channels(spec, scene["io_map"])
     control_bits = [x["bit"] for x in channels if x["name"] in ("cycle_start", "cycle_reset", "run")]
-    require(len(control_bits) == 3 and len(channels) == len(io), "采集信号不完整")
-    plant = JointPlant(fixed.model, [], g)
-    initial = plant.data.qpos.copy()
+    require(len(control_bits) == 3 and len(channels) == len(spec["io_list"]), "采集信号不完整")
     adr = plant.gripper.address
-    names = {r: p["name"] for r, p in g["points"].items()}
     frames, errors = [], []
     stop, ready = threading.Event(), threading.Event()
     output.mkdir(parents=True, exist_ok=False)
     (output / "program.st").write_text(st, encoding="utf8")
     save(output / "io_map.json", scene["io_map"])
-    with isolated_plc(st, output) as port:
+    with isolated_plc(st, output, plan["task_id"]) as port:
         collector = connected_collector(port)
         monitor = connected_collector(port)
         t0 = time.perf_counter()
 
         def record(data):
+            stamp = time.perf_counter() - t0
             row = monitor.sample_once(channels)
+            if observe:
+                row.update(observe(data))
             frames.append(
                 dict(
                     **row,
-                    t=round(time.perf_counter() - t0, 6),
+                    t=round(stamp, 6),
                     qpos=data.qpos.tolist(),
                     angle=math.degrees(data.qpos[adr]),
                 )
             )
-            ready.set()
+            if not scene["enable"].get("require_initial_match") or (
+                not row[scene["enable"]["signal"]]
+                and all(row[j["cmd"]] == row[j["fb"]] for j in scene["joints"])
+            ):
+                ready.set()
 
         def exchange():
             try:
@@ -242,12 +238,16 @@ def replay(aml, output):
                 plc_loop(plant, scene, args, observer, time.perf_counter)
             except Exception as exc:
                 errors.append(str(exc))
+                ready.set()
 
         worker = threading.Thread(target=exchange, daemon=True)
 
         def start():
             worker.start()
-            require(ready.wait(3), f"关节仿真未就绪 {errors}")
+            require(
+                ready.wait(plan["runtime"]["startup_timeout_s"]) and not errors,
+                f"关节仿真未就绪，请核对位置同步和连接 {errors}",
+            )
 
         try:
             collector.cli = ControlCoils(collector.cli, control_bits)
@@ -269,6 +269,29 @@ def replay(aml, output):
     save(output / "trace.json", trace)
     save(output / "frames.json", frames)
     save(output / "execution.json", execution)
+    if worker.is_alive():
+        errors.append("关节仿真未正常结束")
+    return trace, frames, execution, errors
+
+
+def replay(aml, output):
+    task, plan, spec, timing, st = frozen_inputs()
+    require(sha(aml) == task["aml_sha256"], "请使用与已验证程序对应的整站 AML")
+    binding = fixed_scene_binding(aml, aml.parent.parent.parent)
+    require(binding and binding[0].parent == aml.parent, "找不到匹配的场景")
+    fixed = FixedJointScene(*binding)
+    device = fixed.select_gripper(task["component"], task["position_axes"])
+    io, pending = build_io_list(device)
+    require(not pending and io == spec["io_list"], "AML 信号和已生成程序不一致")
+    fixed.validate_plan(plan, spec)
+    scene = fixed.generate(spec)["scene"]
+    g = scene["gripper"]
+    require(not scene["joints"] and g["mode"] == "simulation_only", "只允许单夹指仿真")
+    plant = JointPlant(fixed.model, [], g)
+    initial = plant.data.qpos.copy()
+    adr = plant.gripper.address
+    names = {r: p["name"] for r, p in g["points"].items()}
+    trace, frames, execution, errors = capture(plant, scene, spec, plan, st, output)
     plc = evaluate(plan, timing, trace)
     # The plant can still report the disabled pose during the executor's cleanup writes.
     # Check the cycle_done latch during the enabled interval, retaining every raw frame.
@@ -314,7 +337,6 @@ def replay(aml, output):
         and stationary
         and exclusive
         and not errors
-        and not worker.is_alive()
     )
     verdict = dict(
         passed=passed,
