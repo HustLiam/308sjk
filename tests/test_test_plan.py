@@ -41,6 +41,35 @@ def test_plan_schema_and_semantic_validator_agree():
     js.validate(plan(), json.loads((ROOT / "schemas/test_plan.schema.json").read_text(encoding="utf-8")))
 
 
+def test_numeric_state_windows_are_validated_and_observed():
+    p = plan()
+    p["path_checks"][0]["terminal"] = True
+    p["path_checks"][0]["points"][0]["states"] = {"z_fb": {"target": 10, "tolerance": 1}}
+    validate_test_plan(p, spec())
+    js = pytest.importorskip("jsonschema")
+    js.validate(p, json.loads((ROOT / "schemas/test_plan.schema.json").read_text(encoding="utf-8")))
+    trace = [{"t": 0, "x_fb": 20, "y_fb": 20, "z_fb": 9}]
+    assert evaluate_path_checks(p, trace)[0]["pass"]
+    # The independent state window must still be enforced when the axis
+    # window would permit this sample.
+    p["path_checks"][0]["points"][0]["states"]["z_fb"] = {"target": 9, "tolerance": 0}
+    trace[0]["z_fb"] = 10
+    assert not evaluate_path_checks(p, trace)[0]["pass"]
+    p["path_checks"][0]["points"][0]["states"]["z_fb"]["target"] = 9.5
+    with pytest.raises(TestPlanError, match="整数"):
+        validate_test_plan(p, spec())
+
+
+def test_holds_do_not_break_validation_of_later_visit_conditions():
+    p = plan()
+    check = p["path_checks"][0]
+    check["points"].append(copy.deepcopy(check["points"][0]))
+    check["holds"] = [{"from_step": 1, "to_step": 2,
+                       "all": [{"signal": "z_fb", "target": 10, "tolerance": 1}]}]
+    check["visits"] = [{"all": [{"signal": "z_fb", "target": 10, "tolerance": 1}], "count": 1}]
+    validate_test_plan(p, spec())
+
+
 def test_intermediate_event_is_not_forced_to_remain_true_at_completion():
     s, p = spec(), plan()
     s['acceptance'].append({'id': 'MID', 'type': 'event_delay',
@@ -79,6 +108,28 @@ def test_terminal_path_must_hold_at_last_sample_but_checkpoint_need_not():
     assert evaluate_path_checks({'path_checks': [check]}, trace)[0]['pass']
 
 
+def test_holds_checks_every_sample_between_reached_points():
+    p = plan()
+    check = p['path_checks'][0]
+    check['points'] = [
+        {'values': {'x_fb': x, 'y_fb': 20, 'z_fb': 6},
+         'tolerance': {'x_fb': 1, 'y_fb': 1, 'z_fb': 1}, 'states': {}}
+        for x in (20, 60)
+    ]
+    check['holds'] = [{'from_step': 1, 'to_step': 2,
+                       'all': [{'signal': 'pen_down', 'equals': False}]}]
+    validate_test_plan(p, spec())
+    trace = [{'t': i, 'x_fb': x, 'y_fb': 20, 'z_fb': 6, 'pen_down': i == 1}
+             for i, x in enumerate((20, 40, 60))]
+    row = evaluate_path_checks(p, trace)[0]
+    assert not row['pass'] and row['holds'][0]['first_violation_s'] == 1
+    trace[1]['pen_down'] = False
+    assert evaluate_path_checks(p, trace)[0]['pass']
+    check['points'][1]['states']['pen_down'] = True
+    with pytest.raises(TestPlanError, match=r'holds\[0\].*pen_down'):
+        validate_test_plan(p, spec())
+
+
 def test_terminal_plan_schema_matches_semantic_validation():
     p = plan()
     p['path_checks'][0]['terminal'] = True
@@ -88,6 +139,70 @@ def test_terminal_plan_schema_matches_semantic_validation():
     p['path_checks'][0]['terminal'] = 1
     with pytest.raises(TestPlanError, match='terminal'):
         validate_test_plan(p, spec())
+
+
+def test_exact_visits_reject_an_extra_move_and_a_short_hold():
+    p = plan()
+    check = p["path_checks"][0]
+    check["visits"] = [{"all": [{"signal": "x_fb", "target": 40, "tolerance": 1}],
+                        "count": 1, "min_s": .5, "max_s": .75}]
+    validate_test_plan(p, spec())
+    state = {"x_fb": 20, "y_fb": 20, "z_fb": 10}
+    trace = [{**state, "t": t, "x_fb": x}
+             for t, x in [(0, 20), (.25, 40), (.5, 40), (.75, 40), (1, 20)]]
+    assert evaluate_path_checks(p, trace)[0]["pass"]
+    result = evaluate_path_checks(p, trace + [{**state, "t": 1.25, "x_fb": 40}])[0]
+    assert not result["pass"] and len(result["visits"][0]["intervals"]) == 2
+    assert not evaluate_path_checks(p, trace[:3])[0]["pass"]
+    del trace[-1]["x_fb"]
+    assert not evaluate_path_checks(p, trace)[0]["visits"][0]["observed"]
+
+
+def test_intent_review_retries_plan_against_original_request(tmp_path):
+    bad = plan()
+    check = bad["path_checks"][0]
+    check["terminal"] = True
+    check["visits"] = [{"all": [{"signal": "x_fb", "target": 20, "tolerance": 1}], "count": 2}]
+    good = copy.deepcopy(bad)
+    good["path_checks"][0]["visits"][0]["count"] = 1
+
+    class Client:
+        replies = iter([bad, {"issues": ["用户要求一次，实际检查配置为两次"]}, {"confirmed": [0]}, good, {"issues": []}])
+
+        def chat_completions(self, payload, **kwargs):
+            reply = next(self.replies)
+            if "response_format" in payload:
+                review = json.loads(payload["messages"][-1]["content"])
+                assert review["latest_user_message"] == "只到位一次"
+            return {"choices": [{"message": {"content": json.dumps(reply)}}]}
+
+    assert TestPlanGenerator(Client(), report=lambda _: None).generate(
+        "到位", spec(), tmp_path, original="只到位一次") == good
+    assert "用户要求一次" in (tmp_path / "round_001.error.txt").read_text(encoding="utf-8")
+
+
+def test_event_timing_uses_observed_condition_transitions_for_int_feedback():
+    s, p = spec(), plan()
+    check = p["path_checks"][0]
+    check["event_timing"] = [{
+        "from": [{"signal": "x_fb", "target": 40, "tolerance": 0}],
+        "to": [{"signal": "y_fb", "target": 40, "tolerance": 0}],
+        "min_s": -.02, "max_s": .02,
+    }]
+    validate_test_plan(p, s)
+    state = {"x_fb": 20, "y_fb": 20, "z_fb": 10}
+    trace = [{**state, "t": 0}, {**state, "t": .5, "x_fb": 40},
+             {**state, "t": .51, "x_fb": 40, "y_fb": 40}]
+    result = evaluate_path_checks(p, trace)[0]
+    assert result["pass"] and result["event_timing"][0]["observed_s"] == .01
+    trace[-1]["t"] = .55
+    assert not evaluate_path_checks(p, trace)[0]["pass"]
+    # A level already present at the beginning cannot stand in for an event.
+    trace[0]["x_fb"] = 40
+    assert not evaluate_path_checks(p, trace)[0]["event_timing"][0]["pass"]
+    check["event_timing"][0]["from"] = [{"signal": "cmd_draw", "equals": True}]
+    with pytest.raises(TestPlanError, match="禁止以运动命令"):
+        validate_test_plan(p, s)
 
 
 def test_new_motion_plan_without_terminal_declaration_is_repaired(tmp_path):
@@ -259,12 +374,13 @@ def test_done_without_motion_cannot_pass_model_path():
 
 
 @pytest.mark.parametrize("fault", [None, "dogleg", "lift", "pen_off", "missing_feedback", "nan"])
-def test_segment_checks_actual_straight_motion_and_unbroken_contact(fault):
+@pytest.mark.parametrize("structured_state", [False, True])
+def test_segment_checks_actual_straight_motion_and_unbroken_contact(fault, structured_state):
     p = plan()
     check = p["path_checks"][0]
     check["points"] = [
         {"values": {"x_fb": x, "y_fb": y, "z_fb": 0},
-         "tolerance": {"x_fb": 2, "y_fb": 2, "z_fb": 1}, "states": {"pen_down": True}}
+         "tolerance": {"x_fb": 2, "y_fb": 2, "z_fb": 1}, "states": {"pen_down": {"equals": True} if structured_state else True}}
         for x, y in [(20, 20), (80, 80)]]
     check["segments"] = {"signals": ["x_fb", "y_fb"], "tolerance": 2, "when": {"pen_down": True}}
     validate_test_plan(p, spec())

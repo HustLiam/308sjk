@@ -176,6 +176,7 @@ function showStudioTab(name){
 }
 for(const tab of ['result','trace','logs','history'])$('studio-'+tab+'-tab').onclick=()=>showStudioTab(tab);
 async function refreshStudio(){
+  if($('ar-classic').hidden)return;
   if(deviceSceneTask){renderDeviceStudio();return;}
   if(!state || studioLoading || $('workflow-panel-2').hidden)return;
   const ident=state.id,task=state.workflow?.task;studioLoading=true;
@@ -307,13 +308,18 @@ function showAgentTab(tab) {
   }
 }
 for(const name of ['chat','progress','artifacts'])$('agent-'+name+'-tab').onclick=()=>showAgentTab(name);
-function showWorkflow(index) {
+function showWorkflow(index, options={}) {
   for(let i=1;i<=3;i++){
     $('workflow-panel-'+i).hidden=i!==index;
     $('workflow-tab-'+i).setAttribute('aria-selected',String(i===index));
   }
-  renderSceneViews();
   if(runtimeTimer)clearTimeout(runtimeTimer);runtimeTimer=null;
+  if(index!==2)window.AssemblyReplay?.leave();
+  if(index===2 && !options.classic && window.AssemblyReplay){
+    window.AssemblyReplay.open(options.task);
+    return;
+  }
+  renderSceneViews();
   if(index===2 && state)refreshRuntime();
   if(index===2 && deviceSceneTask)syncDeviceScene(deviceSceneTask,{expectedHash:deviceSceneRecord?.model_frozen?deviceSceneRecord.model_xml_sha256:null});
   if(index===3)window.DeviceScenes?.activate();
@@ -321,7 +327,7 @@ function showWorkflow(index) {
 }
 for(let i=1;i<=3;i++)$('workflow-tab-'+i).onclick=()=>showWorkflow(i);
 async function refreshRuntime() {
-  if(!state || runtimeLoading)return;
+  if(!state || runtimeLoading || $('ar-classic').hidden)return;
   const ident=state.id;runtimeLoading=true;$('refresh-runtime').disabled=true;
   try{
     const status=await api('/api/runtime/status?session='+encodeURIComponent(state.id));
@@ -336,7 +342,7 @@ async function refreshRuntime() {
   finally{
     runtimeLoading=false;$('refresh-runtime').disabled=false;controls();
     if(runtimeTimer)clearTimeout(runtimeTimer);runtimeTimer=null;
-    if(!$('workflow-panel-2').hidden)runtimeTimer=setTimeout(refreshRuntime,3000);
+    if(!$('workflow-panel-2').hidden && !$('ar-classic').hidden)runtimeTimer=setTimeout(refreshRuntime,3000);
   }
 }
 function renderRuntimeOperation(){
@@ -370,6 +376,7 @@ async function controlRuntime(name){
   if(await action('/api/runtime/'+name,{task:state.workflow?.task}))refreshRuntime();
 }
 function renderSceneViews() {
+  if($('ar-classic').hidden && !$('workflow-panel-2').hidden)return;
   if(deviceSceneTask){
     const host=$('runtime-viewport'),record=deviceSceneRecord;
     if(!record?.model_frozen){host.hidden=true;return;}

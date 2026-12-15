@@ -48,7 +48,12 @@ def validate_completion_contract(plan, spec):
                 tol = end['tolerance'][name]
                 constrain(name, value - tol, value + tol, check['id'] + ' 最终路点')
             for name, value in end['states'].items():
-                constrain(name, value, value, check['id'] + ' 最终工艺状态')
+                if isinstance(value, dict):
+                    target = value.get('equals', value.get('target'))
+                    tol = value.get('tolerance', 0)
+                    constrain(name, target-tol, target+tol, check['id'] + ' 最终工艺状态')
+                else:
+                    constrain(name, value, value, check['id'] + ' 最终工艺状态')
 
     def forced(ref):
         name = ref['signal']

@@ -49,8 +49,30 @@ def fixed_scene_binding(aml, root):
     return matches[0] if matches else None
 
 
+def _interface_model(reference):
+    """Read the validated joint tree for code generation, without loading visual meshes."""
+    import xml.etree.ElementTree as ET
+    import mujoco
+    from runtime.joint_runtime import asset_digest
+    path = Path(reference["model"])
+    if sha(path) != reference["sha256"] or asset_digest(path) != reference["assets_sha256"]:
+        raise ValueError("固定模型或网格已变化，请重新生成装配。")
+    doc = ET.parse(path).getroot()
+    if doc.find(".//include") is not None:
+        raise ValueError("装配模型不能引用外部 MJCF 文件。")
+    for node in list(doc):
+        if node.tag not in ("compiler", "worldbody"):
+            doc.remove(node)
+    for body in doc.iter():
+        if body.tag in ("worldbody", "body"):
+            for child in list(body):
+                if child.tag not in ("body", "joint", "inertial"):
+                    body.remove(child)
+    return mujoco.MjModel.from_xml_string(ET.tostring(doc, encoding="unicode"))
+
+
 class FixedJointScene:
-    def __init__(self, binding_path, config):
+    def __init__(self, binding_path, config, *, interfaces_only=False):
         from runtime.joint_runtime import load_model
         self.root = binding_path.parent.resolve()
         self.document = config
@@ -89,7 +111,9 @@ class FixedJointScene:
                 raise ValueError("接触布局须位于固定设备场景目录")
             self.contact_layout = json.loads(layout.read_text(encoding="utf-8"))
         # Authenticate the local model once before any paid model call.
-        self.model = load_model(self.identity)
+        if interfaces_only and not config.get("robotcell_io"):
+            raise ValueError("仅支持已绑定接口的装配模型。")
+        self.model = _interface_model(self.identity) if interfaces_only else load_model(self.identity)
         self.joints = {}
         names = {p["body"]: p["aml_path"] for p in self.manifest["placements"] if p["body"]}
         owners = {p["body"]: p.get("aml_id") for p in self.manifest["placements"] if p["body"]}
@@ -157,6 +181,10 @@ class FixedJointScene:
         self.revision = False
         self.terminal_positions = []
         self.timing_requirements = []
+
+        if interfaces_only:
+            # This tree is only used to resolve identities, limits and initial values.
+            self.model = None
 
     def named_resources(self, request):
         tokens = set(re.findall(r"[A-Za-z0-9_]+", request.casefold()))

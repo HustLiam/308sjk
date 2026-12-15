@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/device_scene.css">
   <link rel="stylesheet" href="/assembly_flow.css">
+  <link rel="stylesheet" href="/assembly_plc.css">
+  <link rel="stylesheet" href="/assembly_replay.css">
   <script src="/scene_view.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/device_tree.js" defer></script>
@@ -15,6 +17,8 @@
   <script src="/step_authoring.js" defer></script>
   <script src="/design_intake.js" defer></script>
   <script src="/assembly_flow.js" defer></script>
+  <script src="/assembly_plc.js" defer></script>
+  <script src="/assembly_replay.js" defer></script>
   <script src="/handoff_authoring.js" defer></script>
   <script src="/device_scene.js" defer></script>
 </head>
@@ -30,6 +34,41 @@
     <button id="workflow-tab-2" aria-selected="false" aria-controls="workflow-panel-2"><span>03</span>PLC 仿真与验证</button>
   </nav>
   <section id="workflow-panel-1" aria-labelledby="workflow-tab-1">
+  <div id="plc-modes" hidden>
+    <button id="plc-assembly" type="button" aria-pressed="false">装配 AML</button>
+    <button id="plc-other" type="button" aria-pressed="true">绘图任务</button>
+  </div>
+  <section id="plc-station" hidden aria-label="装配 PLC 代码生成">
+    <section class="card plc-assets">
+      <div class="plc-row"><h2>本地装配场景</h2><button id="plc-refresh" type="button">刷新</button></div>
+      <label for="plc-model">选择已加入本机的 AML</label>
+      <select id="plc-model"></select>
+      <p id="plc-meta"></p>
+      <div class="plc-io"><table><thead><tr><th>设备信号</th><th>方向</th><th>地址</th></tr></thead><tbody id="plc-points"></tbody></table></div>
+    </section>
+    <section class="card plc-task">
+      <div class="plc-row"><h2>PLC 代码生成</h2><strong id="plc-status" role="status">等待任务</strong></div>
+      <label for="plc-request">描述要执行的动作、顺序和完成条件</label>
+      <textarea id="plc-request" rows="6" maxlength="8000" placeholder="输入本次空载运动要求…"></textarea>
+      <div class="plc-row"><button type="button" id="plc-example">填入空载协同示例</button><span id="plc-model-label"></span></div>
+      <details id="plc-account" hidden>
+        <summary>检查 DeepSeek 账户或更换本次密钥</summary>
+        <label for="plc-key">临时 API 密钥，留空使用工作台默认账户</label>
+        <div class="plc-row">
+          <input id="plc-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="210" placeholder="仅用于本次检查和生成">
+          <button type="button" id="plc-check">检查余额</button>
+        </div>
+        <p id="plc-account-result" role="status"></p>
+        <p>检查只向 DeepSeek 查询余额，不发送任务或模型文件。提交生成后清空临时密钥，不修改本机配置。</p>
+      </details>
+      <p id="plc-scope">生成 PLCopen XML 并检查程序格式、地址和信号一致性。不会启动或部署 PLC，也不会执行仿真。</p>
+      <label id="plc-consent"><input type="checkbox" id="plc-accept">确认发送任务和设备接口给已配置的模型，可能产生 API 费用</label>
+      <div class="plc-row"><button id="plc-run" type="button" class="primary" disabled>生成 PLC 程序</button><button id="plc-stop" type="button" hidden>停止生成</button></div>
+      <div id="plc-progress" aria-live="polite"></div>
+      <p id="plc-message" role="status"></p>
+      <div id="plc-files"></div>
+    </section>
+  </section>
   <div class="workspace generation-workspace">
   <div class="generation-main">
   <section class="asset-area" aria-label="资产管理">
@@ -122,6 +161,53 @@
   </div>
   </section>
   <section id="workflow-panel-2" aria-labelledby="workflow-tab-2" hidden>
+    <div id="ar-modes" hidden>
+      <button id="ar-show" type="button" aria-pressed="true">装配程序仿真</button>
+      <button id="ar-other" type="button" aria-pressed="false">其他仿真任务</button>
+    </div>
+    <section id="ar-studio" hidden aria-label="装配程序仿真与验证">
+      <div class="ar-head">
+        <label for="ar-task">已生成的 PLC 程序</label><select id="ar-task"></select>
+        <span id="ar-version"></span>
+        <button type="button" id="ar-run" disabled>运行本机仿真</button>
+      </div>
+      <p id="ar-notice" role="status"></p>
+      <div id="ar-content" hidden>
+        <div class="ar-grid">
+          <div class="ar-main">
+            <div class="ar-picture">
+              <div id="ar-viewer" class="scene-preview"></div>
+              <div class="ar-cameras" aria-label="选择视角">
+                <button id="ar-arm" aria-pressed="true">机械臂</button><button id="ar-hand" aria-pressed="false">夹指</button><button id="ar-all" aria-pressed="false">全工位</button>
+              </div>
+              <span id="ar-overlay">载入三维模型…</span>
+            </div>
+            <div class="ar-player">
+              <button id="ar-play" class="primary" disabled>播放</button>
+              <input id="ar-time" type="range" min="0" max="1" step="0.001" value="0" aria-label="回放时间">
+              <output id="ar-timecode">0.00 s</output>
+              <select id="ar-speed" aria-label="播放速度"><option value="0.1">0.1 倍速</option><option value="0.25" selected>0.25 倍速</option><option value="0.5">0.5 倍速</option><option value="1">原速</option></select>
+            </div>
+            <div class="ar-bar"><strong>动作顺序</strong><span>点击节点查看到位姿态</span></div>
+            <div id="ar-stops"></div>
+          </div>
+          <aside class="ar-side">
+            <div class="ar-bar"><strong id="ar-station">装配工位</strong><span id="ar-pass"></span></div>
+            <div id="ar-numbers"></div>
+            <div class="ar-bar"><strong>位置反馈</strong><span>取自仿真采样</span></div>
+            <table><thead><tr><th>运动轴</th><th>目标</th><th>实际</th></tr></thead><tbody id="ar-axes"></tbody></table>
+            <div class="ar-bar"><strong>夹指</strong><span id="ar-grip"></span></div>
+            <div id="ar-switches"></div>
+          </aside>
+        </div>
+        <div class="ar-footer">
+          <div class="ar-bar"><strong>验收明细</strong><div id="ar-links"></div></div>
+          <p id="ar-summary"></p><div id="ar-checks"></div>
+          <p>本机隔离 OpenPLC 与 MuJoCo 虚拟关节联调。按本次测试计划核对位置和开关反馈，未验证碰撞、负载或现场节拍。</p>
+        </div>
+      </div>
+    </section>
+    <div id="ar-classic">
     <div class="studio-heading"><div><h2>仿真与验证</h2><span id="studio-task">等待 PLC 生成</span></div><span id="studio-elapsed">运行时间 —</span><button id="import-simulation">导入场景与 PLC</button><button id="refresh-runtime">刷新状态</button></div>
     <p id="studio-model-notice" class="runtime-feedback" role="status" hidden></p>
     <dialog id="import-dialog"><form id="import-form"><div class="subheading"><strong>导入外部仿真文件</strong><button id="close-import" type="button" aria-label="关闭">×</button></div><p>使用资产管理中的当前 AML 和组件库校验。</p><label>场景 JSON<input id="import-scene-file" type="file" accept=".json" required></label><label>PLC XML<input id="import-plc-file" type="file" accept=".xml" required></label><label>需求规格 JSON（可选，用于验收）<input id="import-spec-file" type="file" accept=".json"></label><p id="import-error" class="runtime-failure" hidden></p><button id="confirm-import" type="submit" class="primary">导入并加载</button></form></dialog>
@@ -156,6 +242,7 @@
           <section id="studio-history-pane" role="tabpanel" aria-labelledby="studio-history-tab" hidden><div id="studio-history" class="studio-history"></div></section>
         </section>
       </div>
+    </div>
     </div>
   </section>
   <section id="workflow-panel-3" aria-labelledby="workflow-tab-3" hidden>

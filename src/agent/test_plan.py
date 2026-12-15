@@ -103,10 +103,10 @@ def validate_test_plan(plan, spec, *, gripper=None):
         for name, val in mapping.items():
             value(name, val, write)
 
-    def conditions(items):
+    def conditions(items, path):
         if not isinstance(items, list) or not 1 <= len(items) <= 64:
             raise TestPlanError("条件数组应有1~64项")
-        for item in items:
+        for index, item in enumerate(items):
             if "equals" in item:
                 _keys(item, ("signal", "equals"))
                 value(item["signal"], item["equals"])
@@ -115,7 +115,8 @@ def validate_test_plan(plan, spec, *, gripper=None):
                 value(item["signal"], item["target"])
                 if points[item["signal"]]["type"] != "INT":
                     raise TestPlanError("target/tolerance 只适用于 INT")
-                _number(item["tolerance"], 0, feedback.get(item["signal"], 65535), "条件 tolerance")
+                _number(item["tolerance"], 0, feedback.get(item["signal"], 65535),
+                        f"{path}[{index}].tolerance ({item['signal']} 的设备到位窗口)")
 
     for field in ("initial_inputs", "cleanup_inputs"):
         values(plan[field], write=True)
@@ -132,7 +133,7 @@ def validate_test_plan(plan, spec, *, gripper=None):
     written = set(plan["initial_inputs"])
     stimulus = False
     minimum_duration = plan["completion"].get("settle_s", 0)
-    for action in actions[1:]:
+    for index, action in enumerate(actions[1:], start=1):
         op = action.get("op") if isinstance(action, dict) else None
         if op == "set":
             _keys(action, ("op", "values"))
@@ -145,7 +146,8 @@ def validate_test_plan(plan, spec, *, gripper=None):
             value(name, action["value"], write=True)
             value(name, action["restore"], write=True)
             if points[name]["type"] != "BOOL" or action["value"] == action["restore"]:
-                raise TestPlanError("pulse 应为 BOOL 电平切换")
+                raise TestPlanError(f"pulse 应为 BOOL 电平切换：{name} 的 value 与 restore 必须相反，"
+                                    "上升沿启动用 value:true、restore:false。持续使能用 set。")
             _number(action["duration_ms"], max(100, 2 * plan["sampling"]["period_ms"]), 10000, "duration_ms")
             written.add(name)
             stimulus = True
@@ -156,7 +158,7 @@ def validate_test_plan(plan, spec, *, gripper=None):
             minimum_duration += action["seconds"]
         elif op == "wait_until":
             _keys(action, ("op", "all", "timeout_s"))
-            conditions(action["all"])
+            conditions(action["all"], f"actions[{index}].all")
             _number(action["timeout_s"], .1, plan["timeout_s"], "wait_until timeout_s")
         else:
             raise TestPlanError("未知动作 %r；禁止模型输出可执行脚本" % op)
@@ -166,7 +168,7 @@ def validate_test_plan(plan, spec, *, gripper=None):
         if ac.get("response_s", 0) > 0 and any(ac[key]["signal"] in written for key in ("when", "forbid")):
             raise TestPlanError("派生状态响应预算不能用于测试计划写入的命令输入；启停和安全互锁保持严格检查")
     _keys(plan["completion"], ("all", "settle_s"))
-    conditions(plan["completion"]["all"])
+    conditions(plan["completion"]["all"], "completion.all")
     _number(plan["completion"]["settle_s"], .1, 5, "settle_s")
     if minimum_duration > plan["timeout_s"]:
         raise TestPlanError("固定等待和脉冲时长已超过测试总超时")
@@ -175,7 +177,7 @@ def validate_test_plan(plan, spec, *, gripper=None):
         raise TestPlanError("运动任务必须提供1~16条物理路径检查")
     ids = {a["id"] for a in spec["acceptance"]} | {"EXECUTION"}
     for check in checks:
-        _keys(check, ("id", "desc", "points"), ("segments", "terminal"))
+        _keys(check, ("id", "desc", "points"), ("segments", "terminal", "timing", "holds", "visits", "event_timing"))
         if "terminal" in check and not isinstance(check["terminal"], bool):
             raise TestPlanError("terminal 须为 BOOL，标记该路径最后一点是否为任务终态")
         if not isinstance(check["id"], str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", check["id"]) or check["id"] in ids:
@@ -185,7 +187,7 @@ def validate_test_plan(plan, spec, *, gripper=None):
             raise TestPlanError("路径检查 desc 不能为空")
         if not isinstance(check["points"], list) or not 1 <= len(check["points"]) <= 256:
             raise TestPlanError("每条路径须有1~256个路点")
-        for point in check["points"]:
+        for index, point in enumerate(check["points"]):
             _keys(point, ("values", "tolerance", "states"))
             if feedback or not switches:
                 values(point["values"])
@@ -196,7 +198,7 @@ def validate_test_plan(plan, spec, *, gripper=None):
             if not isinstance(point["tolerance"], dict) or set(point["tolerance"]) != set(feedback):
                 raise TestPlanError("路点 tolerance 应逐轴定义")
             for name, tol in point["tolerance"].items():
-                _number(tol, 0, feedback[name], "%s tolerance" % name)
+                _number(tol, 0, feedback[name], f"{check['id']}.points[{index}].tolerance.{name}")
             if not isinstance(point["states"], dict):
                 raise TestPlanError("states 应为对象")
             if switches and not feedback and not switches.intersection(point["states"]):
@@ -204,12 +206,75 @@ def validate_test_plan(plan, spec, *, gripper=None):
             if len(switches) == 2 and all(point["states"].get(n) is True for n in switches):
                 raise TestPlanError("夹爪开合不能同时到位")
             for name, val in point["states"].items():
-                value(name, val)
-        exempt = switches | ({"cycle_done", "cycle_busy"} if switches else set())
-        if "segments" not in check and any(
-                v is True and n not in exempt for point in check["points"] for n, v in point["states"].items()):
-            raise TestPlanError("有工艺开启状态的路径必须提供 segments 线段检查")
+                if isinstance(val, dict):
+                    conditions([{"signal": name, **val}], f"{check['id']}.points[{index}].states")
+                else:
+                    value(name, val)
+        for field in ("timing", "holds"):
+            if field not in check:
+                continue
+            rules = check[field]
+            if not isinstance(rules, list) or not 1 <= len(rules) <= 64:
+                raise TestPlanError(f"{field} 须为1～64条路点区间")
+            for index, rule in enumerate(rules):
+                _keys(rule, ("from_step", "to_step", "min_s", "max_s") if field == "timing"
+                      else ("from_step", "to_step", "all"))
+                a, b = rule["from_step"], rule["to_step"]
+                if type(a) is not int or type(b) is not int or not 1 <= a < b <= len(check["points"]):
+                    raise TestPlanError(f"{field} 必须引用按序的两个路点编号（从1开始）")
+                if field == "timing":
+                    _number(rule["min_s"], 0, plan["timeout_s"], "timing.min_s")
+                    _number(rule["max_s"], rule["min_s"], plan["timeout_s"], "timing.max_s")
+                else:
+                    conditions(rule["all"], f"{check['id']}.holds[{index}].all")
+                    for clause in rule["all"]:
+                        signal = clause["signal"]
+                        target = clause.get("equals", clause.get("target"))
+                        margin = clause.get("tolerance", 0)
+                        for step in range(a-1, b):
+                            point = check["points"][step]
+                            if signal in point["states"]:
+                                observed_target, tol = point["states"][signal], 0
+                                if isinstance(observed_target, dict):
+                                    observed_target, tol = observed_target.get("equals", observed_target.get("target")), observed_target.get("tolerance", 0)
+                            elif signal in point["values"]:
+                                observed_target, tol = point["values"][signal], point["tolerance"][signal]
+                            else:
+                                continue
+                            if abs(observed_target - target) > tol + margin:
+                                raise TestPlanError(f"{check['id']}.holds[{index}] 与路点 {step+1} 的 {signal} 冲突")
+        if "visits" in check:
+            rules = check["visits"]
+            if not isinstance(rules, list) or not 1 <= len(rules) <= 64:
+                raise TestPlanError("visits 须为1～64条完整轨迹观察条件")
+            commands = {a["io"]["cmd"] for a in spec.get("axes", [])}
+            for index, rule in enumerate(rules):
+                _keys(rule, ("all", "count"), ("min_s", "max_s"))
+                if type(rule["count"]) is not int:
+                    raise TestPlanError("visits.count 须为整数")
+                _number(rule["count"], 0, 256, "visits.count")
+                _number(rule.get("min_s", 0), 0, plan["timeout_s"], "visits.min_s")
+                _number(rule.get("max_s", plan["timeout_s"]), rule.get("min_s", 0), plan["timeout_s"], "visits.max_s")
+                conditions(rule["all"], f"{check['id']}.visits[{index}].all")
+                names = {clause["signal"] for clause in rule["all"]}
+                if names & (commands | written):
+                    raise TestPlanError("visits 须检查实际反馈或可观测工艺状态，禁止使用运动命令冒充反馈")
+        if "event_timing" in check:
+            rules = check["event_timing"]
+            if not isinstance(rules, list) or not 1 <= len(rules) <= 64:
+                raise TestPlanError("event_timing 须为1～64条事件时间差规则")
+            commands = {a["io"]["cmd"] for a in spec.get("axes", [])}
+            for rule in rules:
+                _keys(rule, ("from", "to", "min_s", "max_s"))
+                _number(rule["min_s"], -plan["timeout_s"], plan["timeout_s"], "event_timing.min_s")
+                _number(rule["max_s"], rule["min_s"], plan["timeout_s"], "event_timing.max_s")
+                for role in ("from", "to"):
+                    conditions(rule[role], f"{check['id']}.event_timing.{role}")
+                    names = {clause["signal"] for clause in rule[role]}
+                    if names & (commands | written):
+                        raise TestPlanError("event_timing 须以实际反馈或工艺状态定义事件，禁止以运动命令冒充")
         if "segments" in check:
+            from src.pipeline.test_plan_runtime import point_state_matches
             segments = check["segments"]
             _keys(segments, ("signals", "tolerance", "when"))
             signals = segments["signals"]
@@ -220,16 +285,16 @@ def validate_test_plan(plan, spec, *, gripper=None):
             values(segments["when"])
             if any(not isinstance(v, bool) for v in segments["when"].values()):
                 raise TestPlanError("segments.when 仅支持 BOOL 工艺状态")
-            active = [p for p in check["points"] if all(p["states"].get(n) == v for n, v in segments["when"].items())]
+            active = [p for p in check["points"] if all(point_state_matches(p, n, v) for n, v in segments["when"].items())]
             if len(active) < 2:
                 raise TestPlanError("segments 至少需要两个工艺开启状态的路点")
-            if not any(all(a["states"].get(n) == v and b["states"].get(n) == v for n, v in segments["when"].items())
+            if not any(all(point_state_matches(a, n, v) and point_state_matches(b, n, v) for n, v in segments["when"].items())
                        and any(a["values"][n] != b["values"][n] for n in signals)
                        for a, b in zip(check["points"], check["points"][1:])):
                 raise TestPlanError("segments 缺少相邻且不同的工艺开启路点")
             for a, b in zip(check["points"], check["points"][1:]):
-                state_a = all(a["states"].get(n) == v for n, v in segments["when"].items())
-                state_b = all(b["states"].get(n) == v for n, v in segments["when"].items())
+                state_a = all(point_state_matches(a, n, v) for n, v in segments["when"].items())
+                state_b = all(point_state_matches(b, n, v) for n, v in segments["when"].items())
                 changed = [n for n in feedback if n not in signals and a["values"][n] != b["values"][n]]
                 if (state_a != state_b and changed and all(a["values"][n] == b["values"][n] for n in signals)
                         and all(abs(a["values"][n] - b["values"][n]) <= 2 * feedback[n] for n in changed)):
@@ -244,10 +309,11 @@ def validate_test_plan(plan, spec, *, gripper=None):
 
 class TestPlanGenerator:
     __test__ = False
-    def __init__(self, client, max_rounds=3, report=print):
+    def __init__(self, client, max_rounds=5, report=print, validate_extra=None):
         self.client, self.max_rounds, self.report = client, max_rounds, report
+        self.validate_extra = validate_extra
 
-    def generate(self, request, spec, evidence):
+    def generate(self, request, spec, evidence, *, original=None, process_evidence=None):
         from .config import MODEL, generation_options
         from .requirement import extract_json
         from src.pipeline.region_contract import terminal_region_problems
@@ -255,8 +321,11 @@ class TestPlanGenerator:
         if region_problems:
             raise PlanFeasibilityError('需求终态区域无可行解释，先修正规格：' + '；'.join(region_problems))
         prompt = Path(__file__).with_name("prompts").joinpath("testplan_skill.md").read_text(encoding="utf-8")
-        messages = [{"role": "system", "content": prompt}, {"role": "user", "content":
-            "原始用户需求：\n%s\n\n已校验设备与需求规格：\n%s" % (request, json.dumps(spec, ensure_ascii=False, indent=2))}]
+        source = ("最新用户原话（显式约束优先）：\n" + original + "\n\n") if original else ""
+        messages = [{"role": "system", "content": prompt}, {"role": "user", "content": source +
+            "已解析的执行需求：\n%s\n\n已校验设备与需求规格：\n%s" % (request, json.dumps(spec, ensure_ascii=False, indent=2))}]
+        if process_evidence:
+            messages[-1]["content"] += "\n冻结场景的驱动绑定与独立检查：\n" + json.dumps(process_evidence, ensure_ascii=False)
         evidence = Path(evidence)
         evidence.mkdir(parents=True, exist_ok=True)
         for round_no in range(1, self.max_rounds + 1):
@@ -270,8 +339,38 @@ class TestPlanGenerator:
             try:
                 plan = json.loads(extract_json(reply) or "null")
                 validate_test_plan(plan, spec)
+                if self.validate_extra is not None:
+                    self.validate_extra(plan, spec)
                 if spec.get("axes") and not any(c.get("terminal") is True for c in plan["path_checks"]):
                     raise TestPlanError("新生成的运动任务计划必须至少有一条 terminal:true 完整路径，明确结束时保持的位置和工艺状态")
+                if original:
+                    from .intent_review import intent_problem
+                    problem = intent_problem(self.client, original, {
+                        "task_goal": spec["task_goal"], "acceptance": spec["acceptance"],
+                        "test_plan": plan, "independent_process_checks": process_evidence,
+                        "mapped_motion_axes": spec.get("axes", []),
+                        "measurement_channels": [p for p in spec["io_list"] if p["dir"] == "input"],
+                    }, checks=(
+                        "候选包含规格与可执行验收条件。只评估用户明确提出的约束，逐项核对程序实际验收覆盖，"
+                        "运行器直接执行结构化的 actions、completion，并用真实采样执行 path_checks.points、"
+                        "terminal、timing、holds、visits 和 event_timing；这些结构化字段都是可执行验收，无需在 acceptance 重复。"
+                        "visits 的 min_s/max_s 逐次检查连续到位时长；不需再有 holds 或 timing 才算有效。"
+                        "event_timing 检查 from/to 两组条件分别首次由假变真时的有符号时间差，允许负下界表达同步。"
+                        "只有 intent 和 desc 是描述。wait_until 列为激励前置条件时，实测条件不满足会阻止激励并判失败。"
+                        "mapped_motion_axes 是PLC控制接口轴，其中discrete接口通过动作程序驱动实际关节，"
+                        "实际驱动清单及映射以independent_process_checks.driven_physical_joints和command_groups为准。"
+                        "物理关节不必与PLC接口轴同名；只有两处都未绑定的关节才不接收运动指令。"
+                        "discrete 轴反馈是动作完成码，measurement_channels 中另有真实位置或工艺测量，两者可同时用于验收。"
+                        "路点 position tolerance 依据设备 poswin；用户未指定精度时可采用该默认值。"
+                        "明确要求恰好 N 次时需用 visits 计数真实到位段，"
+                        "或用等效的独立物理计数；按序匹配 N 个路点仍可能漏掉第 N+1 次。"
+                        "明确要求在位置持续停留时，用 visits 的每次持续时间上下界，或可验证的持续区间；"
+                        "用户只要求最终停止而未指定到位驻留时长时，以completion和terminal核验终态即可，"
+                        "不为中途到位或最终停止自行增加驻留时限。"
+                        "接受贴合采样与扫描周期的时限窗口，一次往返总用时不能替代到位停留。"
+                        "独立物理判据覆盖的检查也无需在测试计划重复。"))
+                    if problem:
+                        raise TestPlanError("用户意图验收覆盖不足：" + problem)
             except (ValueError, TypeError, KeyError) as exc:
                 error = _plan_error_feedback(plan, spec, exc)
                 (evidence / ("round_%03d.error.txt" % round_no)).write_text(error, encoding="utf-8")
@@ -279,7 +378,7 @@ class TestPlanGenerator:
                     raise
                 shown = error if len(error) <= 12000 else error[:12000] + '\n其余错误已保留在本轮error.txt，先修复上述字段。'
                 messages += [{"role": "assistant", "content": reply}, {"role": "user", "content":
-                    "计划未通过校验：%s。只修复计划结构/引用，保留原始工艺目标；重新输出完整JSON。" % shown}]
+                    "计划未通过校验：%s。修复指出的结构、引用与验收覆盖问题，保留原始工艺目标；重新输出完整JSON。" % shown}]
             else:
                 self.report("[test-plan] 计划校验通过：%d个动作，%d条路径检查，采样%sms。" %
                             (len(plan["actions"]), len(plan["path_checks"]), plan["sampling"]["period_ms"]))

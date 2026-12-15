@@ -16,6 +16,15 @@ from test_xml2st import GOOD_MINIMAL
 NS='{http://www.plcopen.org/xml/tc6_0201}'
 
 
+@pytest.mark.parametrize("name,reserved", [("step", True), ("StEp", True), ("sequence_step", False)])
+def test_openplc_step_keyword_is_not_a_variable(name, reserved):
+    from agent.xml_normalization import PLC_NS, xml_structure_advice
+    xml = f"""<project xmlns="{PLC_NS}"><types><pous><pou name="PLC_PRG" pouType="program">
+        <interface><localVars><variable name="{name}"><type><INT/></type></variable></localVars></interface>
+        </pou></pous></types></project>"""
+    assert any("STEP" in msg for msg in xml_structure_advice(xml)) is reserved
+
+
 def test_redundant_xml_body_footer_is_removed_once_without_logic_change():
     from agent.xml_normalization import normalize_pou_terminators
     root=ET.fromstring(GOOD_MINIMAL)

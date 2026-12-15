@@ -21,6 +21,27 @@
       "type": "object", "additionalProperties": false, "required": ["id", "desc", "points"], "properties": {
         "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}, "desc": {"type": "string", "minLength": 1},
         "terminal": {"type": "boolean", "description": "If true, the final waypoint must also hold at the final observed sample; intermediate checkpoints leave this false or absent."},
+        "timing": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+          "type":"object","additionalProperties":false,"required":["from_step","to_step","min_s","max_s"],
+          "properties":{"from_step":{"type":"integer","minimum":1},"to_step":{"type":"integer","minimum":2},
+            "min_s":{"type":"number","minimum":0,"maximum":180},"max_s":{"type":"number","minimum":0,"maximum":180}}
+        }},
+        "holds": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+          "type": "object", "additionalProperties": false, "required": ["from_step", "to_step", "all"],
+          "properties": {"from_step": {"type": "integer", "minimum": 1}, "to_step": {"type": "integer", "minimum": 2},
+            "all": {"$ref": "#/$defs/conditions"}}
+        }},
+        "visits": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+          "type": "object", "additionalProperties": false, "required": ["all", "count"],
+          "properties": {"all": {"$ref": "#/$defs/conditions"}, "count": {"type": "integer", "minimum": 0, "maximum": 256},
+            "min_s": {"type": "number", "minimum": 0, "maximum": 180}, "max_s": {"type": "number", "minimum": 0, "maximum": 180}}
+        }},
+        "event_timing": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+          "type": "object", "additionalProperties": false, "required": ["from", "to", "min_s", "max_s"],
+          "properties": {"from": {"$ref": "#/$defs/conditions"}, "to": {"$ref": "#/$defs/conditions"},
+            "min_s": {"type": "number", "minimum": -180, "maximum": 180},
+            "max_s": {"type": "number", "minimum": -180, "maximum": 180}}
+        }},
         "segments": {"type": "object", "additionalProperties": false, "required": ["signals", "tolerance", "when"], "properties": {
           "signals": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"type": "string"}},
           "tolerance": {"type": "number", "minimum": 0.01}, "when": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "boolean"}}
@@ -29,7 +50,11 @@
           "required": ["values", "tolerance", "states"], "properties": {
             "values": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "integer"}},
             "tolerance": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "number", "minimum": 0}},
-            "states": {"type": "object", "additionalProperties": {"type": ["boolean", "integer"]}}
+            "states": {"type": "object", "additionalProperties": {"oneOf": [
+              {"type": ["boolean", "integer"]},
+              {"type": "object", "additionalProperties": false, "required": ["target", "tolerance"], "properties": {"target": {"type": "integer"}, "tolerance": {"type": "number", "minimum": 0}}},
+              {"type": "object", "additionalProperties": false, "required": ["equals"], "properties": {"equals": {"type": ["boolean", "integer"]}}}
+            ]}}
           }
         }}
       }

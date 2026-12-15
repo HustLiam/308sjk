@@ -38,15 +38,21 @@ def normalize_fb_type_references(xml):
 
 
 def xml_structure_advice(xml):
-    """Explain malformed POU containers without guessing or rewriting interfaces."""
+    """Flag malformed POUs and declarations without rewriting interfaces."""
     try:root=ET.fromstring(xml)
     except ET.ParseError:return []
     ns='{'+PLC_NS+'}'
     if root.tag!=ns+'project':return []
+    advice = []
+    for pou in root.findall('./'+ns+'types/'+ns+'pous/'+ns+'pou'):
+        for var in pou.findall('./'+ns+'interface/*/'+ns+'variable'):
+            if var.get('name', '').casefold() == 'step':
+                advice.append('[xml_format] %s 的变量名 STEP 是 OpenPLC 编译器的保留字。请改名并同步更新引用，保留类型、地址和逻辑。'
+                              % pou.get('name', '?'))
     wrong=root.findall('./'+ns+'types/'+ns+'pous/'+ns+'pouType')
-    if not wrong:return []
+    if not wrong:return advice
     names=', '.join(p.get('name','?') for p in wrong)
-    advice=['[xml_format] '+names+': 程序块元素写成了 <pouType>，转换器不会将其识别为 POU。'
+    advice+=['[xml_format] '+names+': 程序块元素写成了 <pouType>，转换器不会将其识别为 POU。'
         '必须使用 <pou name="INTERP" pouType="functionBlock">…</pou>，'
         '主程序为 <pou name="PLC_PRG" pouType="program">…</pou>；pouType 只能是属性，不能作为元素名。']
     locals_only=[p.get('name','?') for p in wrong if p.get('pouType')=='functionBlock'

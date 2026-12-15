@@ -331,6 +331,18 @@ class AssemblyFlow {
       path.setAttribute('aria-label','本机 AML 路径');
       path.onclick = () => path.select();
       $('result').append(downloads);
+      const plc = this.node('button','进入 PLC 代码生成 →');
+      plc.type = 'button';
+      plc.className = 'primary';
+      plc.onclick = async () => {
+        if (!globalThis.AssemblyPlc) {
+          this.panel.alert('当前服务版本较旧，请启动新版装配工作台。');
+          return;
+        }
+        this.panel.dialog.close();
+        await globalThis.AssemblyPlc.open(report.aml_sha256);
+      };
+      $('result').append(plc);
       if (aml.installed) {
         const checks = aml.installed.axes + ' 轴位置' + (aml.installed.gripper ? '与夹指反馈' : '');
         $('result').append(this.node('p','已加入本地场景 · ' + checks + '检查通过。本次未运行 PLC。'));

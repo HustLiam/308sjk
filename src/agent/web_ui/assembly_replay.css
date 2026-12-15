@@ -1,0 +1,58 @@
+#ar-modes:not([hidden]),.ar-head,.ar-bar,.ar-player,.ar-cameras,#ar-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#ar-modes{margin:0 0 12px;gap:5px}
+#ar-modes button[aria-pressed=true],.ar-cameras button[aria-pressed=true]{border-color:#72bdbb;background:#e4f5f3;color:#056763;font-weight:650}
+#ar-studio{font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+#ar-studio [hidden]{display:none!important}
+.ar-main,.ar-side,.ar-footer,.ar-head{min-width:0;border:1px solid var(--edge);border-radius:12px;background:white}
+.ar-head{padding:12px 16px}
+.ar-head label,.ar-bar strong{font-weight:650}
+#ar-task,#ar-speed{color:var(--ink);border-radius:7px;border:1px solid #b9cdd1;background:white;min-height:38px;padding:7px 10px;max-width:100%}
+#ar-version,.ar-bar>span,.ar-footer p,#ar-notice{font-size:13px;color:#4d6972}
+#ar-run{margin-left:auto;font-weight:600;color:#076763}
+#ar-notice{margin:10px 2px 12px}
+#ar-notice.problem{color:#a74b1f}
+.ar-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(292px,28%);gap:16px;align-items:start}
+.ar-main{overflow:hidden;padding-bottom:14px}
+.ar-picture{position:relative}
+#ar-viewer{margin:0;border-radius:11px 11px 0 0;background:#e8eef0}
+#ar-viewer canvas{height:clamp(315px,48vh,610px);width:100%;display:block;touch-action:none}
+.ar-cameras{gap:5px;position:absolute;right:14px;top:14px}
+.ar-cameras button{min-height:32px;background:#ffffffed;padding:6px 11px;font-size:13px}
+#ar-overlay{position:absolute;bottom:12px;left:14px;background:#14313fe6;color:white;border-radius:6px;font-size:13px;padding:6px 12px;pointer-events:none}
+.ar-player{padding:13px 16px;flex-wrap:nowrap;border-bottom:1px solid var(--edge)}
+#ar-play{min-width:72px}
+#ar-time{flex:1;min-width:40px;height:auto;accent-color:var(--teal);padding:0;border:none;cursor:pointer}
+#ar-timecode{min-width:105px;font-size:13px;color:#3d5d68;text-align:center}
+.ar-side,.ar-footer{padding:16px 18px}
+.ar-bar{justify-content:space-between}
+.ar-bar strong{font-size:16px}
+.ar-main .ar-bar{padding:12px 16px 8px}
+#ar-stops{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));padding:0 14px;gap:5px}
+#ar-stops button{font-size:12px;display:grid;text-align:left;gap:1px;align-content:center;white-space:normal;padding:8px;background:#f5f8fa;min-height:53px;border-color:transparent}
+#ar-stops button small{font-size:11px;color:#476773}
+#ar-stops button.active{border-color:#07878d;color:#036765;background:#ddf5ef}
+#ar-stops button:disabled{background:#f9eee7;opacity:.85;color:#985023}
+#ar-pass{border-radius:5px;padding:4px 8px;background:#e5f6ef;color:#087257;font-weight:650}
+#ar-pass.problem{color:#9a451b;background:#fff0e2}
+#ar-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0 18px;padding:11px 0;background:#f2f7f7;border-radius:8px;text-align:center;gap:4px}
+#ar-numbers small{color:#466470;display:block}
+#ar-numbers b{font-size:18px}
+#ar-studio table{margin:10px 0 16px;width:100%;border-collapse:collapse;font-size:13px}
+#ar-studio td,#ar-studio th{background:white;text-align:right;border-bottom:1px solid #e6eff0;padding:7px 5px}
+#ar-studio th{background:#eff5f6;color:#42616b;font-weight:500}
+#ar-studio th:first-child,#ar-studio td:first-child{text-align:left}
+#ar-studio td:last-child{font-weight:650;color:#076c70}
+#ar-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+#ar-switches span{font-size:13px;padding:6px 8px;border-radius:5px;color:#536d78;background:#f1f5f6}
+#ar-switches span.on{background:#e0f5ec;color:#05675c;font-weight:650}
+#ar-switches span:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;background:#a4b5bb}
+#ar-switches span.on:before{background:#078c76}
+.ar-footer{margin:16px 0}
+#ar-links a{color:#08737a;font-size:13px}
+#ar-checks details{border-top:1px solid var(--edge);padding:9px 0}
+#ar-checks summary{cursor:pointer;overflow-wrap:anywhere}
+#ar-checks summary b{color:#087257;margin-right:10px}
+#ar-checks .problem b{color:#a54215}
+.ar-footer p{margin:8px 0;overflow-wrap:anywhere}
+@media(max-width:960px){.ar-grid{grid-template-columns:1fr}.ar-head label{display:none}#ar-run{margin:0}}
+@media(max-width:610px){.ar-player{flex-wrap:wrap}.ar-head select{width:100%}#ar-time{min-width:50%}#ar-timecode{min-width:80px}.ar-cameras{top:8px;right:8px}#ar-viewer canvas{height:330px}.ar-side,.ar-footer{padding:12px}}

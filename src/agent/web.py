@@ -30,6 +30,7 @@ from .presentation import process_summary
 from .position_control import position_io, make_position_aml, convert_position_program
 from .drawing_input import prepare_language_drawing, drawing_description
 from .generation_control import GenerationControl, GenerationCancelled, timestamp
+from . import assembly_plc
 
 UI_DIR = Path(__file__).with_name("web_ui")
 DEFAULT_ROOT = Path("E:/chagpt/308sjk-svg-workbench")
@@ -68,6 +69,9 @@ class SVGWorkbench:
         self.scene_cache = {}
         self.motion_cache = {}
         self._device_scenes = None
+        self.assembly_plc = assembly_plc.AssemblyJobs(self)
+        from .assembly_replay import AssemblyReplays
+        self.assembly_replays = AssemblyReplays(self.assembly_plc)
 
     def device_scenes(self):
         with self.lock:
@@ -93,7 +97,8 @@ class SVGWorkbench:
     def config(self):
         reset=self.root/'device-scenes'/'cache_reset.json'
         retired=json.loads(reset.read_text(encoding='utf-8')).get('retired_tasks',[]) if reset.is_file() else []
-        return {"station": self.model["station"], "model": MODEL,
+        return {"station": self.model["station"], "model": MODEL, "assembly_plc": True,
+                "assembly_deepseek": assembly_plc.supports_deepseek_account(),
                 "model_ready": bool(get_api_key()), "token": self.token,
                 "retired_device_scene_tasks":retired}
 
@@ -1267,7 +1272,7 @@ def make_server(workbench, port=8765):
             try:
                 self._check_host()
                 parsed = urlsplit(self.path)
-                if parsed.path in ("/handoff_authoring.js", "/assembly_flow.js", "/assembly_flow.css"):
+                if parsed.path in ("/handoff_authoring.js", "/assembly_flow.js", "/assembly_flow.css", "/assembly_plc.js", "/assembly_plc.css", "/assembly_replay.js", "/assembly_replay.css"):
                     mime = "text/css" if parsed.path.endswith(".css") else "text/javascript"
                     self._send(200,(UI_DIR/parsed.path[1:]).read_bytes(),mime+"; charset=utf-8")
                 elif parsed.path in ("/", "/app.js", "/style.css", "/scene_view.js", "/device_scene.js", "/device_scene.css", "/device_tree.js", "/device_scene_i18n.js", "/joint_preview.js", "/step_authoring.js", "/design_intake.js"):
@@ -1276,6 +1281,26 @@ def make_server(workbench, port=8765):
                     self._send(200, (UI_DIR/filename).read_bytes(), content_type+"; charset=utf-8")
                 elif parsed.path=="/api/config":
                     self._send(200, workbench.config())
+                elif parsed.path=="/api/assembly-plc":
+                    self._send(200, {"scenes":list(assembly_plc.catalog(PROJECT_ROOT))})
+                elif parsed.path=="/api/assembly-plc/simulations":
+                    task = parse_qs(parsed.query).get("task", [""])[0]
+                    self._send(200, workbench.assembly_replays.describe(task) if task else
+                               {"tasks":workbench.assembly_replays.listing()})
+                elif parsed.path=="/api/assembly-plc/playback":
+                    query = parse_qs(parsed.query)
+                    task, take, name = (query.get(k, [""])[0] for k in ("task", "take", "file"))
+                    mime = "application/json; charset=utf-8" if name.endswith(".json") else "application/octet-stream"
+                    self._send(200, workbench.assembly_replays.file(task, take, name), mime)
+                elif parsed.path in ("/api/assembly-plc/state", "/api/assembly-plc/file"):
+                    query = parse_qs(parsed.query)
+                    task = query.get("task", [""])[0]
+                    if parsed.path.endswith("/state"):
+                        self._send(200, workbench.assembly_plc.status(task))
+                    else:
+                        name = query.get("name", [""])[0]
+                        self._send(200, workbench.assembly_plc.file(task,name),
+                                   "application/octet-stream", attachment=name)
                 elif parsed.path=="/api/device-scenes":
                     self._send(200,workbench.device_scenes().listing())
                 elif parsed.path in ('/api/device-scene/dae-state','/api/device-scene/dae-page','/api/device-scene/dae-file'):
@@ -1491,6 +1516,14 @@ def make_server(workbench, port=8765):
                     result = workbench.default_process(data.get("session"), data.get("revision"))
                 elif route=="/api/motion/position":
                     result = workbench.enable_position(data.get('session'),data.get('revision'))
+                elif route=="/api/assembly-plc/account":
+                    result = assembly_plc.check_account(data)
+                elif route=="/api/assembly-plc/simulate":
+                    result = workbench.assembly_replays.start(data)
+                elif route=="/api/assembly-plc/generate":
+                    result = workbench.assembly_plc.start(data)
+                elif route=="/api/assembly-plc/stop":
+                    result = workbench.assembly_plc.cancel(data.get("task"))
                 elif route=="/api/generate":
                     result = workbench.generate(data.get("session"), data.get("revision"))
                 elif route=="/api/generate/stop":
