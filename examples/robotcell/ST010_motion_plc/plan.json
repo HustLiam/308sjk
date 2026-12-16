@@ -1,0 +1,514 @@
+{
+  "device": "010GRF141",
+  "axes": [
+    "j001",
+    "j002",
+    "j003",
+    "j004",
+    "j005",
+    "j006",
+    "j007"
+  ],
+  "waypoints": [
+    {
+      "label": "初始位空载打开夹指",
+      "counts": [
+        1759,
+        -13439,
+        10360,
+        778,
+        -6674,
+        967,
+        -17254
+      ],
+      "grip": "opened"
+    },
+    {
+      "label": "导轨送进至第一工位",
+      "counts": [
+        1759,
+        -13439,
+        10360,
+        778,
+        -6674,
+        967,
+        -11254
+      ],
+      "grip": "opened"
+    },
+    {
+      "label": "六轴协调到第一姿态",
+      "counts": [
+        2359,
+        -12939,
+        10860,
+        858,
+        -7074,
+        1067,
+        -11254
+      ],
+      "grip": "opened"
+    },
+    {
+      "label": "第一姿态空载合指",
+      "counts": [
+        2359,
+        -12939,
+        10860,
+        858,
+        -7074,
+        1067,
+        -11254
+      ],
+      "grip": "closed"
+    },
+    {
+      "label": "六轴转向第二姿态",
+      "counts": [
+        1359,
+        -13939,
+        9860,
+        698,
+        -6274,
+        867,
+        -11254
+      ],
+      "grip": "closed"
+    },
+    {
+      "label": "第二姿态空载开指",
+      "counts": [
+        1359,
+        -13939,
+        9860,
+        698,
+        -6274,
+        867,
+        -11254
+      ],
+      "grip": "opened"
+    },
+    {
+      "label": "六轴回到原始姿态",
+      "counts": [
+        1759,
+        -13439,
+        10360,
+        778,
+        -6674,
+        967,
+        -11254
+      ],
+      "grip": "opened"
+    },
+    {
+      "label": "导轨退回原始位",
+      "counts": [
+        1759,
+        -13439,
+        10360,
+        778,
+        -6674,
+        967,
+        -17254
+      ],
+      "grip": "opened"
+    }
+  ],
+  "tolerance_count": 3,
+  "max_step": [
+    8,
+    8,
+    8,
+    3,
+    8,
+    3,
+    15
+  ],
+  "enable_wait_ms": 400,
+  "pulse_ms": 200,
+  "hold_ms": 600,
+  "timeout_s": 60,
+  "acceptance": "单次 cycle_start 上升沿启动全程；run 使能并在 enable_wait 后动作；每路点七轴实测在容差内且到位开关为真并保持 hold_ms 后推进；夹指仅在停稳后动作并保持至对应 feedback；终态七轴回 initial 计数、夹指 opened、busy 低、done 高；cycle_reset 或 run 失能时目标跟随实测并清夹指输出。",
+  "component": "abe17ff5-0f56-5e1e-b53b-ebc8ae353bac",
+  "io_list": [
+    {
+      "name": "run",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "使能：低电平从站保持当前位置",
+      "address": "%QX2.0"
+    },
+    {
+      "name": "cycle_start",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "启动所要求的完整动作",
+      "address": "%QX2.1"
+    },
+    {
+      "name": "cycle_reset",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "复位程序状态",
+      "address": "%QX2.2"
+    },
+    {
+      "name": "cycle_done",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "任务全部完成，须等待实际反馈",
+      "address": "%QX1.0"
+    },
+    {
+      "name": "cycle_busy",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "工艺执行中",
+      "address": "%QX1.1"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_1_actual",
+      "dir": "input",
+      "type": "INT",
+      "range": [
+        -18500,
+        18500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_1 有符号位置计数，初始=1759，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；真实仿真反馈",
+      "address": "%QW1",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_1_target",
+      "dir": "output",
+      "type": "INT",
+      "range": [
+        -18500,
+        18500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_1 有符号位置计数，初始=1759，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；PLC位置目标",
+      "address": "%QW0",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_2_actual",
+      "dir": "input",
+      "type": "INT",
+      "range": [
+        -14000,
+        -500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_2 有符号位置计数，初始=-13439，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；真实仿真反馈",
+      "address": "%QW3",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_2_target",
+      "dir": "output",
+      "type": "INT",
+      "range": [
+        -14000,
+        -500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_2 有符号位置计数，初始=-13439，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；PLC位置目标",
+      "address": "%QW2",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_3_actual",
+      "dir": "input",
+      "type": "INT",
+      "range": [
+        -12000,
+        15500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_3 有符号位置计数，初始=10360，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；真实仿真反馈",
+      "address": "%QW5",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_3_target",
+      "dir": "output",
+      "type": "INT",
+      "range": [
+        -12000,
+        15500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_3 有符号位置计数，初始=10360，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；PLC位置目标",
+      "address": "%QW4",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_4_actual",
+      "dir": "input",
+      "type": "INT",
+      "range": [
+        -3500,
+        3500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_4 有符号位置计数，初始=778，物理位置 = 计数 × 0.1 degree，使用 INT 计数控制和验收；真实仿真反馈",
+      "address": "%QW7",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_4_target",
+      "dir": "output",
+      "type": "INT",
+      "range": [
+        -3500,
+        3500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_4 有符号位置计数，初始=778，物理位置 = 计数 × 0.1 degree，使用 INT 计数控制和验收；PLC位置目标",
+      "address": "%QW6",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_5_actual",
+      "dir": "input",
+      "type": "INT",
+      "range": [
+        -12250,
+        12250
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_5 有符号位置计数，初始=-6674，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；真实仿真反馈",
+      "address": "%QW9",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_5_target",
+      "dir": "output",
+      "type": "INT",
+      "range": [
+        -12250,
+        12250
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_5 有符号位置计数，初始=-6674，物理位置 = 计数 × 0.01 degree，使用 INT 计数控制和验收；PLC位置目标",
+      "address": "%QW8",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_6_actual",
+      "dir": "input",
+      "type": "INT",
+      "range": [
+        -3500,
+        3500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_6 有符号位置计数，初始=967，物理位置 = 计数 × 0.1 degree，使用 INT 计数控制和验收；真实仿真反馈",
+      "address": "%QW11",
+      "unit": "count"
+    },
+    {
+      "name": "d_010rb_100_kr240r2700prime_6_target",
+      "dir": "output",
+      "type": "INT",
+      "range": [
+        -3500,
+        3500
+      ],
+      "device": "ST010/010RB_100_KR240R2700prime_ KR240R2700prime_010RB_100_KR240R2700prime__Joint_6 有符号位置计数，初始=967，物理位置 = 计数 × 0.1 degree，使用 INT 计数控制和验收；PLC位置目标",
+      "address": "%QW10",
+      "unit": "count"
+    },
+    {
+      "name": "d_010ges191_1_actual",
+      "dir": "input",
+      "type": "INT",
+      "range": [
+        -25550,
+        4450
+      ],
+      "device": "ST010/010GES191 KL1500_3.1_KL1500_Prismatic.1 有符号位置计数，初始=-17254，物理位置 = 计数 × 0.1 mm，使用 INT 计数控制和验收；真实仿真反馈",
+      "address": "%QW13",
+      "unit": "count"
+    },
+    {
+      "name": "d_010ges191_1_target",
+      "dir": "output",
+      "type": "INT",
+      "range": [
+        -25550,
+        4450
+      ],
+      "device": "ST010/010GES191 KL1500_3.1_KL1500_Prismatic.1 有符号位置计数，初始=-17254，物理位置 = 计数 × 0.1 mm，使用 INT 计数控制和验收；PLC位置目标",
+      "address": "%QW12",
+      "unit": "count"
+    },
+    {
+      "name": "d_010grf141_close",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 夹紧指令",
+      "address": "%QX0.0"
+    },
+    {
+      "name": "d_010grf141_open",
+      "dir": "output",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 松开指令",
+      "address": "%QX0.1"
+    },
+    {
+      "name": "d_010grf141_closed",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 夹紧确认",
+      "address": "%QX0.2"
+    },
+    {
+      "name": "d_010grf141_opened",
+      "dir": "input",
+      "type": "BOOL",
+      "range": null,
+      "device": "010GRF141 松开确认",
+      "address": "%QX0.3"
+    }
+  ],
+  "axis_spec": [
+    {
+      "axis": "j001",
+      "type": "rotary_finite",
+      "stroke": [
+        -18500,
+        18500
+      ],
+      "unit": "count",
+      "limits": {
+        "vmax": 148000.0
+      },
+      "defaults": null,
+      "poswin": 3,
+      "io": {
+        "fb": "d_010rb_100_kr240r2700prime_1_actual",
+        "cmd": "d_010rb_100_kr240r2700prime_1_target"
+      }
+    },
+    {
+      "axis": "j002",
+      "type": "rotary_finite",
+      "stroke": [
+        -14000,
+        -500
+      ],
+      "unit": "count",
+      "limits": {
+        "vmax": 54000.0
+      },
+      "defaults": null,
+      "poswin": 3,
+      "io": {
+        "fb": "d_010rb_100_kr240r2700prime_2_actual",
+        "cmd": "d_010rb_100_kr240r2700prime_2_target"
+      }
+    },
+    {
+      "axis": "j003",
+      "type": "rotary_finite",
+      "stroke": [
+        -12000,
+        15500
+      ],
+      "unit": "count",
+      "limits": {
+        "vmax": 110000.0
+      },
+      "defaults": null,
+      "poswin": 3,
+      "io": {
+        "fb": "d_010rb_100_kr240r2700prime_3_actual",
+        "cmd": "d_010rb_100_kr240r2700prime_3_target"
+      }
+    },
+    {
+      "axis": "j004",
+      "type": "rotary_finite",
+      "stroke": [
+        -3500,
+        3500
+      ],
+      "unit": "count",
+      "limits": {
+        "vmax": 28000.0
+      },
+      "defaults": null,
+      "poswin": 3,
+      "io": {
+        "fb": "d_010rb_100_kr240r2700prime_4_actual",
+        "cmd": "d_010rb_100_kr240r2700prime_4_target"
+      }
+    },
+    {
+      "axis": "j005",
+      "type": "rotary_finite",
+      "stroke": [
+        -12250,
+        12250
+      ],
+      "unit": "count",
+      "limits": {
+        "vmax": 98000.0
+      },
+      "defaults": null,
+      "poswin": 3,
+      "io": {
+        "fb": "d_010rb_100_kr240r2700prime_5_actual",
+        "cmd": "d_010rb_100_kr240r2700prime_5_target"
+      }
+    },
+    {
+      "axis": "j006",
+      "type": "rotary_finite",
+      "stroke": [
+        -3500,
+        3500
+      ],
+      "unit": "count",
+      "limits": {
+        "vmax": 28000.0
+      },
+      "defaults": null,
+      "poswin": 3,
+      "io": {
+        "fb": "d_010rb_100_kr240r2700prime_6_actual",
+        "cmd": "d_010rb_100_kr240r2700prime_6_target"
+      }
+    },
+    {
+      "axis": "j007",
+      "type": "linear",
+      "stroke": [
+        -25550,
+        4450
+      ],
+      "unit": "count",
+      "limits": {
+        "vmax": 120000.0
+      },
+      "defaults": null,
+      "poswin": 3,
+      "io": {
+        "fb": "d_010ges191_1_actual",
+        "cmd": "d_010ges191_1_target"
+      }
+    }
+  ],
+  "model": "deepseek-flash",
+  "aml_sha256": "f5fd1debf2f8c0f04334d226e538eb9dee9333a9fb5e9eac785360df294fc743",
+  "xml_sha256": "9e8ed810c35752e4f9f2a6d0536372fa33ff6b3f249fe69d12cfb9692cc4d1a3",
+  "roles": {
+    "close": "d_010grf141_close",
+    "open": "d_010grf141_open",
+    "closed": "d_010grf141_closed",
+    "opened": "d_010grf141_opened"
+  },
+  "task": "给同一份 ST010 整站 AML 下达完整的空载运动协同任务。导轨、机械臂六个轴和腕部夹指要在一份 PLC 程序中协同。初始位先空载打开夹指，导轨带动整台机器人移动，机械臂六轴协调移动到第一姿态，夹指空合；六轴转向第二姿态，空载打开，然后机械臂和导轨按序返回各轴原始位置。可由你自主安排适合演示的点位、节拍和验收细节。用户只看运动，不考虑抓取、工件、接触、夹紧力或焊接。其他关节保持原位，不输出现场控制。请自行选择设备、点位和节拍，使用反馈验收，生成完整可执行的 PLCopen XML。"
+}

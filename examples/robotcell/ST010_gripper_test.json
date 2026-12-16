@@ -1,0 +1,11 @@
+{
+  "mode": "simulation_only",
+  "source": "ST010 010GRF141 单夹指开合回归试验，沿用 articulated_clamp_periodic_20261117 的开合角度和容差。速度为仿真设定。未确认现场传感器、机械开合方向或夹紧力。",
+  "component_id": "abe17ff5-0f56-5e1e-b53b-ebc8ae353bac",
+  "joint_id": "F19721000063101014100_001_zb_hb_greifer_141_layout_kin_010RB_141_01_41_21_ba_rot",
+  "unit": "deg",
+  "open": 20,
+  "close": 70,
+  "tolerance": 0.5,
+  "speed_per_s": 360
+}

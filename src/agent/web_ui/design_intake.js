@@ -343,6 +343,11 @@ class DesignIntake {
       host.append(select,use,element('p','选择一份入口文件，其余 DAE 将作为关联资源保留。'));
       return;
     }
+    for (const item of batch.items || []) {
+      if (item.role==='geometry' && item.path && /\.ste?p$/i.test(item.name)) {
+        options.push({type:'assembly',label:'整站 STEP → DAE 包 → AML · ' + item.name,items:[item]});
+      }
+    }
     for (const type of ['aml', 'step']) {
       for (const item of handoff[type] || []) options.push({type, label: `${HANDOFF_LABELS[type]} · ${item.name}`, items: [item]});
     }

@@ -6,6 +6,9 @@
   <title>PLC 与仿真工作台</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/device_scene.css">
+  <link rel="stylesheet" href="/assembly_flow.css">
+  <link rel="stylesheet" href="/assembly_plc.css">
+  <link rel="stylesheet" href="/assembly_replay.css">
   <script src="/scene_view.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/device_tree.js" defer></script>
@@ -13,6 +16,9 @@
   <script src="/joint_preview.js" defer></script>
   <script src="/step_authoring.js" defer></script>
   <script src="/design_intake.js" defer></script>
+  <script src="/assembly_flow.js" defer></script>
+  <script src="/assembly_plc.js" defer></script>
+  <script src="/assembly_replay.js" defer></script>
   <script src="/handoff_authoring.js" defer></script>
   <script src="/device_scene.js" defer></script>
 </head>
@@ -28,6 +34,41 @@
     <button id="workflow-tab-2" aria-selected="false" aria-controls="workflow-panel-2"><span>03</span>PLC 仿真与验证</button>
   </nav>
   <section id="workflow-panel-1" aria-labelledby="workflow-tab-1">
+  <div id="plc-modes" hidden>
+    <button id="plc-assembly" type="button" aria-pressed="false">装配 AML</button>
+    <button id="plc-other" type="button" aria-pressed="true">绘图任务</button>
+  </div>
+  <section id="plc-station" hidden aria-label="装配 PLC 代码生成">
+    <section class="card plc-assets">
+      <div class="plc-row"><h2>本地装配场景</h2><button id="plc-refresh" type="button">刷新</button></div>
+      <label for="plc-model">选择已加入本机的 AML</label>
+      <select id="plc-model"></select>
+      <p id="plc-meta"></p>
+      <div class="plc-io"><table><thead><tr><th>设备信号</th><th>方向</th><th>地址</th></tr></thead><tbody id="plc-points"></tbody></table></div>
+    </section>
+    <section class="card plc-task">
+      <div class="plc-row"><h2>PLC 代码生成</h2><strong id="plc-status" role="status">等待任务</strong></div>
+      <label for="plc-request">描述要执行的动作、顺序和完成条件</label>
+      <textarea id="plc-request" rows="6" maxlength="8000" placeholder="输入本次空载运动要求…"></textarea>
+      <div class="plc-row"><button type="button" id="plc-example">填入空载协同示例</button><span id="plc-model-label"></span></div>
+      <details id="plc-account" hidden>
+        <summary>检查 DeepSeek 账户或更换本次密钥</summary>
+        <label for="plc-key">临时 API 密钥，留空使用工作台默认账户</label>
+        <div class="plc-row">
+          <input id="plc-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="210" placeholder="仅用于本次检查和生成">
+          <button type="button" id="plc-check">检查余额</button>
+        </div>
+        <p id="plc-account-result" role="status"></p>
+        <p>检查只向 DeepSeek 查询余额，不发送任务或模型文件。提交生成后清空临时密钥，不修改本机配置。</p>
+      </details>
+      <p id="plc-scope">生成 PLCopen XML 并检查程序格式、地址和信号一致性。不会启动或部署 PLC，也不会执行仿真。</p>
+      <label id="plc-consent"><input type="checkbox" id="plc-accept">确认发送任务和设备接口给已配置的模型，可能产生 API 费用</label>
+      <div class="plc-row"><button id="plc-run" type="button" class="primary" disabled>生成 PLC 程序</button><button id="plc-stop" type="button" hidden>停止生成</button></div>
+      <div id="plc-progress" aria-live="polite"></div>
+      <p id="plc-message" role="status"></p>
+      <div id="plc-files"></div>
+    </section>
+  </section>
   <div class="workspace generation-workspace">
   <div class="generation-main">
   <section class="asset-area" aria-label="资产管理">
@@ -120,6 +161,53 @@
   </div>
   </section>
   <section id="workflow-panel-2" aria-labelledby="workflow-tab-2" hidden>
+    <div id="ar-modes" hidden>
+      <button id="ar-show" type="button" aria-pressed="true">装配程序仿真</button>
+      <button id="ar-other" type="button" aria-pressed="false">其他仿真任务</button>
+    </div>
+    <section id="ar-studio" hidden aria-label="装配程序仿真与验证">
+      <div class="ar-head">
+        <label for="ar-task">已生成的 PLC 程序</label><select id="ar-task"></select>
+        <span id="ar-version"></span>
+        <button type="button" id="ar-run" disabled>运行本机仿真</button>
+      </div>
+      <p id="ar-notice" role="status"></p>
+      <div id="ar-content" hidden>
+        <div class="ar-grid">
+          <div class="ar-main">
+            <div class="ar-picture">
+              <div id="ar-viewer" class="scene-preview"></div>
+              <div class="ar-cameras" aria-label="选择视角">
+                <button id="ar-arm" aria-pressed="true">机械臂</button><button id="ar-hand" aria-pressed="false">夹指</button><button id="ar-all" aria-pressed="false">全工位</button>
+              </div>
+              <span id="ar-overlay">载入三维模型…</span>
+            </div>
+            <div class="ar-player">
+              <button id="ar-play" class="primary" disabled>播放</button>
+              <input id="ar-time" type="range" min="0" max="1" step="0.001" value="0" aria-label="回放时间">
+              <output id="ar-timecode">0.00 s</output>
+              <select id="ar-speed" aria-label="播放速度"><option value="0.1">0.1 倍速</option><option value="0.25" selected>0.25 倍速</option><option value="0.5">0.5 倍速</option><option value="1">原速</option></select>
+            </div>
+            <div class="ar-bar"><strong>动作顺序</strong><span>点击节点查看到位姿态</span></div>
+            <div id="ar-stops"></div>
+          </div>
+          <aside class="ar-side">
+            <div class="ar-bar"><strong id="ar-station">装配工位</strong><span id="ar-pass"></span></div>
+            <div id="ar-numbers"></div>
+            <div class="ar-bar"><strong>位置反馈</strong><span>取自仿真采样</span></div>
+            <table><thead><tr><th>运动轴</th><th>目标</th><th>实际</th></tr></thead><tbody id="ar-axes"></tbody></table>
+            <div class="ar-bar"><strong>夹指</strong><span id="ar-grip"></span></div>
+            <div id="ar-switches"></div>
+          </aside>
+        </div>
+        <div class="ar-footer">
+          <div class="ar-bar"><strong>验收明细</strong><div id="ar-links"></div></div>
+          <p id="ar-summary"></p><div id="ar-checks"></div>
+          <p>本机隔离 OpenPLC 与 MuJoCo 虚拟关节联调。按本次测试计划核对位置和开关反馈，未验证碰撞、负载或现场节拍。</p>
+        </div>
+      </div>
+    </section>
+    <div id="ar-classic">
     <div class="studio-heading"><div><h2>仿真与验证</h2><span id="studio-task">等待 PLC 生成</span></div><span id="studio-elapsed">运行时间 —</span><button id="import-simulation">导入场景与 PLC</button><button id="refresh-runtime">刷新状态</button></div>
     <p id="studio-model-notice" class="runtime-feedback" role="status" hidden></p>
     <dialog id="import-dialog"><form id="import-form"><div class="subheading"><strong>导入外部仿真文件</strong><button id="close-import" type="button" aria-label="关闭">×</button></div><p>使用资产管理中的当前 AML 和组件库校验。</p><label>场景 JSON<input id="import-scene-file" type="file" accept=".json" required></label><label>PLC XML<input id="import-plc-file" type="file" accept=".xml" required></label><label>需求规格 JSON（可选，用于验收）<input id="import-spec-file" type="file" accept=".json"></label><p id="import-error" class="runtime-failure" hidden></p><button id="confirm-import" type="submit" class="primary">导入并加载</button></form></dialog>
@@ -155,9 +243,15 @@
         </section>
       </div>
     </div>
+    </div>
   </section>
   <section id="workflow-panel-3" aria-labelledby="workflow-tab-3" hidden>
-    <div class="device-heading"><div><h2>设备场景生成</h2></div><div class="device-heading-actions"><button id="ds-design-intake-open" class="primary" type="button" aria-haspopup="dialog" aria-controls="ds-design-intake">导入设计资料</button><button id="ds-dae-open" type="button" aria-haspopup="dialog" aria-controls="ds-dae">运动学 DAE</button><button id="ds-new" type="button">新建场景</button></div></div>
+    <div class="device-heading"><div><h2>设备场景生成</h2></div><div class="device-heading-actions">
+      <button id="ds-abc-open" type="button" class="primary" aria-haspopup="dialog" aria-controls="ds-dae">从 STEP 生成 AML</button>
+      <button id="ds-design-intake-open" type="button" aria-haspopup="dialog" aria-controls="ds-design-intake">导入设计资料</button>
+      <button id="ds-dae-open" type="button" aria-haspopup="dialog" aria-controls="ds-dae">运动学 DAE</button>
+      <button id="ds-new" type="button">新建场景</button>
+    </div></div>
     <p id="ds-error" class="device-error" role="alert" hidden></p>
     <div class="device-layout">
       <div class="device-main">
@@ -244,6 +338,13 @@
     <button id="ds-dae-reset" type="button" hidden>更换模型</button>
     <button id="ds-dae-close" type="button" aria-label="关闭运动学 DAE">×</button>
   </div>
+  <nav id="abc-nav" aria-label="装配流程">
+    <button id="abc-a" type="button"><b>A</b>拆分 STEP</button>
+    <button id="abc-b" type="button"><b>B</b>确认运动</button>
+    <button id="abc-c" type="button" disabled><b>C</b>生成 AML</button>
+    <span id="abc-context"></span>
+    <button id="abc-next" type="button" class="primary" hidden>核对 I/O →</button>
+  </nav>
   <div id="ds-dae-alert" role="alert" hidden></div>
   <div id="ds-dae-info" class="dae-row">
     <div id="ds-dae-info-text">
@@ -252,6 +353,70 @@
     </div>
     <nav id="ds-dae-downloads" class="dae-row" aria-label="下载已生成的文件" hidden></nav>
   </div>
+  <section id="abc-panel" aria-label="装配与控制接口" hidden>
+    <form id="abc-import" class="abc-page">
+      <h3>导入工位总装</h3>
+      <p>选择 AP242 格式的 STEP。系统先按装配树拆分零件，保留原始位置。</p>
+      <div id="abc-picker">
+        <input type="file" id="abc-file" accept=".stp,.step" hidden>
+        <button type="button" id="abc-pick">选择 STEP 文件</button>
+        <span id="abc-filename">或将文件拖到这里</span>
+        <button type="button" id="abc-example">使用 ST010 原始 STEP</button>
+      </div>
+      <details id="abc-local"><summary>有外部引用或文件较大？填写本机路径</summary>
+        <label>总装文件完整路径<input id="abc-path" type="text" placeholder="D:/项目/设备.step" spellcheck="false"></label>
+        <p>保留引用文件的相对目录。上传单个文件最大 256 MiB。</p>
+      </details>
+      <div class="abc-fields">
+        <label>工位编号<input id="abc-station" type="text" required maxlength="64" placeholder="例如 ST010"></label>
+        <label>原模型向上轴<select id="abc-up"><option value="Z">Z 向上</option><option value="Y">Y 向上</option><option value="X">X 向上</option></select></label>
+      </div>
+      <div class="abc-actions"><button type="button" id="abc-static">已有静态 DAE</button>
+        <button type="submit" class="primary" id="abc-scan">读取 STEP 并拆分</button></div>
+      <div id="abc-recent"></div>
+    </form>
+    <section id="abc-groups" class="abc-page" hidden>
+      <h3>核对设备划分</h3>
+      <p id="abc-source"></p>
+      <details id="abc-tree"><summary>调整设备划分</summary>
+        <p>勾选代表整台设备的节点。每个零件只能属于一台设备，父件与其子件不能同时勾选。</p>
+        <input type="search" id="abc-search" placeholder="查找零件名或装配序号" aria-label="查找装配节点">
+        <div id="abc-nodes"></div>
+      </details>
+      <div class="abc-table"><table><thead><tr><th>装配序号</th><th>设备名称</th><th>设备类型</th><th>零件数</th></tr></thead><tbody id="abc-devices"></tbody></table></div>
+      <p id="abc-check" role="status"></p>
+      <details id="abc-supplement"><summary>运动要求与关节表（选填）</summary>
+        <label>运动要求<textarea id="abc-request" rows="2" maxlength="12000" placeholder="说明哪些零件固定、哪些零件一起运动"></textarea></label>
+        <label>已有的关节表 <input type="file" id="abc-joints" accept=".json"></label>
+        <label><input id="abc-agent" type="checkbox"> 允许 Agent 辅助分析</label>
+        <p>默认在本机分析。勾选后会将要求、几何与位姿摘要、复验结果发给已配置的模型。</p>
+      </details>
+      <div class="abc-actions"><button id="abc-replace" type="button">重新选取 STEP</button>
+        <button id="abc-approve" class="primary" type="button">确认划分并生成运动预览</button></div>
+    </section>
+    <section id="abc-io" class="abc-page" hidden>
+      <h3>核对 PLC 信号</h3>
+      <p id="abc-io-summary"></p>
+      <div id="abc-result" hidden></div>
+      <div id="abc-editor">
+        <div class="abc-tools"><strong>隔离仿真地址</strong>
+          <select id="abc-filter" aria-label="筛选信号">
+            <option value="">全部信号</option><option value="target">目标位置</option>
+            <option value="actual">实际位置</option><option value="other">其他信号</option>
+          </select>
+          <button id="abc-restore" type="button">恢复默认地址</button>
+          <button id="abc-load-io" type="button">导入已有仿真表</button>
+          <input type="file" id="abc-io-file" accept=".json" hidden>
+        </div>
+        <div class="abc-table"><table><thead><tr><th>设备与信号</th><th>PLC 方向</th><th>类型</th><th>每计数对应</th><th>地址</th></tr></thead><tbody id="abc-points"></tbody></table></div>
+        <p id="abc-io-notes"></p>
+        <label id="abc-grip-label"><input type="checkbox" id="abc-grip"> 绑定 ST010 单夹指仿真配置（开 20°，合 70°）</label>
+      </div>
+      <div class="abc-actions"><button id="abc-preview" type="button">返回运动预览</button>
+        <button id="abc-change" type="button" hidden>修改 I/O</button>
+        <button id="abc-build" type="button" class="primary">确认并生成装配 AML</button></div>
+    </section>
+  </section>
   <div id="ds-dae-setup">
     <p class="dae-lead">从静态 DAE 补全运动关系</p>
     <p>提供一份按零件分开的静态 DAE，或 A 交付的装配包。先看整机运动，再确认或调整。</p>

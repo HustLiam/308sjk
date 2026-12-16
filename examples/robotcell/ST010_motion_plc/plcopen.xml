@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://www.plcopen.org/xml/tc6_0201">
+  <fileHeader companyName="" productName="OpenPLC" productRelease="1.0" creationDateTime="2026-12-15T00:00:00"/>
+  <contentHeader name="ST010_AML_Cycle">
+    <coordinateInfo>
+      <fbd>
+        <scaling name="MainScale" type="INT">
+          <add formalParameter=""></add>
+          <sub formalParameter=""></sub>
+          <mul formalParameter=""></mul>
+          <div formalParameter=""></div>
+        </scaling>
+      </fbd>
+      <ld>
+        <scaling name="MainScale" type="INT">
+          <add formalParameter=""></add>
+          <sub formalParameter=""></sub>
+          <mul formalParameter=""></mul>
+          <div formalParameter=""></div>
+        </scaling>
+      </ld>
+      <sfc>
+        <scaling name="MainScale" type="INT">
+          <add formalParameter=""></add>
+          <sub formalParameter=""></sub>
+          <mul formalParameter=""></mul>
+          <div formalParameter=""></div>
+        </scaling>
+      </sfc>
+    </coordinateInfo>
+  </contentHeader>
+  <types>
+    <dataTypes/>
+    <pous>
+      <pou name="PLC_PRG" pouType="program">
+        <interface>
+          <localVars>
+            <variable name="run" address="%QX2.0"><type><BOOL/></type></variable>
+            <variable name="cycle_start" address="%QX2.1"><type><BOOL/></type></variable>
+            <variable name="cycle_reset" address="%QX2.2"><type><BOOL/></type></variable>
+            <variable name="cycle_done" address="%QX1.0"><type><BOOL/></type></variable>
+            <variable name="cycle_busy" address="%QX1.1"><type><BOOL/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_1_actual" address="%QW1"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_1_target" address="%QW0"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_2_actual" address="%QW3"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_2_target" address="%QW2"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_3_actual" address="%QW5"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_3_target" address="%QW4"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_4_actual" address="%QW7"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_4_target" address="%QW6"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_5_actual" address="%QW9"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_5_target" address="%QW8"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_6_actual" address="%QW11"><type><INT/></type></variable>
+            <variable name="d_010rb_100_kr240r2700prime_6_target" address="%QW10"><type><INT/></type></variable>
+            <variable name="d_010ges191_1_actual" address="%QW13"><type><INT/></type></variable>
+            <variable name="d_010ges191_1_target" address="%QW12"><type><INT/></type></variable>
+            <variable name="d_010grf141_close" address="%QX0.0"><type><BOOL/></type></variable>
+            <variable name="d_010grf141_open" address="%QX0.1"><type><BOOL/></type></variable>
+            <variable name="d_010grf141_closed" address="%QX0.2"><type><BOOL/></type></variable>
+            <variable name="d_010grf141_opened" address="%QX0.3"><type><BOOL/></type></variable>
+            <variable name="prog_id" address="%QW20"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="motion_phase"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="hold_cnt"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="en_tmr"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="start_edge"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+            <variable name="prev_start"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+            <variable name="prev_run"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+            <variable name="want_open"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+            <variable name="want_close"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+            <variable name="grip_target"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+            <variable name="t1"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="t2"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="t3"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="t4"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="t5"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="t6"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="t7"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="d1"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="d2"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="d3"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="d4"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="d5"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="d6"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="d7"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="n1"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="n2"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="n3"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="n4"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="n5"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="n6"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="n7"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="pos_ok"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+            <variable name="grip_ok"><type><BOOL/></type><initialValue><simpleValue value="FALSE"/></initialValue></variable>
+          </localVars>
+        </interface>
+        <body>
+          <ST>
+            <xhtml xmlns="http://www.w3.org/1999/xhtml"><![CDATA[
+(* 每扫描固定编号 *)
+prog_id := 4;
+
+(* 使能上升与启动沿分离 *)
+IF run AND NOT prev_run THEN
+  en_tmr := 0;
+END_IF;
+IF run AND (en_tmr < 20) THEN
+  en_tmr := en_tmr + 1;
+END_IF;
+start_edge := cycle_start AND NOT prev_start;
+prev_start := cycle_start;
+prev_run := run;
+
+(* 未使能或复位: 目标跟随实测, 清夹指与状态 *)
+IF NOT run OR cycle_reset THEN
+  motion_phase := 0;
+  hold_cnt := 0;
+  en_tmr := 0;
+  cycle_busy := FALSE;
+  cycle_done := FALSE;
+  d_010rb_100_kr240r2700prime_1_target := d_010rb_100_kr240r2700prime_1_actual;
+  d_010rb_100_kr240r2700prime_2_target := d_010rb_100_kr240r2700prime_2_actual;
+  d_010rb_100_kr240r2700prime_3_target := d_010rb_100_kr240r2700prime_3_actual;
+  d_010rb_100_kr240r2700prime_4_target := d_010rb_100_kr240r2700prime_4_actual;
+  d_010rb_100_kr240r2700prime_5_target := d_010rb_100_kr240r2700prime_5_actual;
+  d_010rb_100_kr240r2700prime_6_target := d_010rb_100_kr240r2700prime_6_actual;
+  d_010ges191_1_target := d_010ges191_1_actual;
+  d_010grf141_open := FALSE;
+  d_010grf141_close := FALSE;
+ELSE
+  (* 未启动保持: 仅登记启动沿 *)
+  IF motion_phase = 0 THEN
+    IF start_edge THEN
+      motion_phase := 1;
+      hold_cnt := 0;
+      cycle_done := FALSE;
+      cycle_busy := TRUE;
+    END_IF;
+    d_010grf141_open := FALSE;
+    d_010grf141_close := FALSE;
+  ELSIF en_tmr < 20 THEN
+    (* 使能等待期内保持 *)
+    d_010grf141_open := d_010grf141_open;
+  ELSE
+    (* CASE 仅管理本步目标与开合请求 *)
+    CASE motion_phase OF
+      1:
+        t1 := 1759; t2 := -13439; t3 := 10360; t4 := 778; t5 := -6674; t6 := 967; t7 := -17254;
+        want_open := TRUE; want_close := FALSE; grip_target := TRUE;
+      2:
+        t1 := 1759; t2 := -13439; t3 := 10360; t4 := 778; t5 := -6674; t6 := 967; t7 := -11254;
+        want_open := FALSE; want_close := FALSE; grip_target := TRUE;
+      3:
+        t1 := 2359; t2 := -12939; t3 := 10860; t4 := 858; t5 := -7074; t6 := 1067; t7 := -11254;
+        want_open := FALSE; want_close := FALSE; grip_target := TRUE;
+      4:
+        t1 := 2359; t2 := -12939; t3 := 10860; t4 := 858; t5 := -7074; t6 := 1067; t7 := -11254;
+        want_open := FALSE; want_close := TRUE; grip_target := FALSE;
+      5:
+        t1 := 1359; t2 := -13939; t3 := 9860; t4 := 698; t5 := -6274; t6 := 867; t7 := -11254;
+        want_open := FALSE; want_close := FALSE; grip_target := FALSE;
+      6:
+        t1 := 1359; t2 := -13939; t3 := 9860; t4 := 698; t5 := -6274; t6 := 867; t7 := -11254;
+        want_open := TRUE; want_close := FALSE; grip_target := TRUE;
+      7:
+        t1 := 1759; t2 := -13439; t3 := 10360; t4 := 778; t5 := -6674; t6 := 967; t7 := -11254;
+        want_open := FALSE; want_close := FALSE; grip_target := TRUE;
+      8:
+        t1 := 1759; t2 := -13439; t3 := 10360; t4 := 778; t5 := -6674; t6 := 967; t7 := -17254;
+        want_open := FALSE; want_close := FALSE; grip_target := TRUE;
+      ELSE
+        t1 := d_010rb_100_kr240r2700prime_1_target;
+        t2 := d_010rb_100_kr240r2700prime_2_target;
+        t3 := d_010rb_100_kr240r2700prime_3_target;
+        t4 := d_010rb_100_kr240r2700prime_4_target;
+        t5 := d_010rb_100_kr240r2700prime_5_target;
+        t6 := d_010rb_100_kr240r2700prime_6_target;
+        t7 := d_010ges191_1_target;
+        want_open := FALSE; want_close := FALSE; grip_target := TRUE;
+    END_CASE;
+
+    (* 夹指命令互斥保持; 运动步撤销命令, 夹指保持 *)
+    IF want_open THEN
+      d_010grf141_open := TRUE;
+      d_010grf141_close := FALSE;
+    ELSIF want_close THEN
+      d_010grf141_close := TRUE;
+      d_010grf141_open := FALSE;
+    ELSE
+      d_010grf141_open := FALSE;
+      d_010grf141_close := FALSE;
+    END_IF;
+
+    (* 统一限速逼近 *)
+    d1 := t1 - d_010rb_100_kr240r2700prime_1_target;
+    IF d1 > 8 THEN d_010rb_100_kr240r2700prime_1_target := d_010rb_100_kr240r2700prime_1_target + 8;
+    ELSIF d1 < -8 THEN d_010rb_100_kr240r2700prime_1_target := d_010rb_100_kr240r2700prime_1_target - 8;
+    ELSE d_010rb_100_kr240r2700prime_1_target := t1;
+    END_IF;
+    d2 := t2 - d_010rb_100_kr240r2700prime_2_target;
+    IF d2 > 8 THEN d_010rb_100_kr240r2700prime_2_target := d_010rb_100_kr240r2700prime_2_target + 8;
+    ELSIF d2 < -8 THEN d_010rb_100_kr240r2700prime_2_target := d_010rb_100_kr240r2700prime_2_target - 8;
+    ELSE d_010rb_100_kr240r2700prime_2_target := t2;
+    END_IF;
+    d3 := t3 - d_010rb_100_kr240r2700prime_3_target;
+    IF d3 > 8 THEN d_010rb_100_kr240r2700prime_3_target := d_010rb_100_kr240r2700prime_3_target + 8;
+    ELSIF d3 < -8 THEN d_010rb_100_kr240r2700prime_3_target := d_010rb_100_kr240r2700prime_3_target - 8;
+    ELSE d_010rb_100_kr240r2700prime_3_target := t3;
+    END_IF;
+    d4 := t4 - d_010rb_100_kr240r2700prime_4_target;
+    IF d4 > 3 THEN d_010rb_100_kr240r2700prime_4_target := d_010rb_100_kr240r2700prime_4_target + 3;
+    ELSIF d4 < -3 THEN d_010rb_100_kr240r2700prime_4_target := d_010rb_100_kr240r2700prime_4_target - 3;
+    ELSE d_010rb_100_kr240r2700prime_4_target := t4;
+    END_IF;
+    d5 := t5 - d_010rb_100_kr240r2700prime_5_target;
+    IF d5 > 8 THEN d_010rb_100_kr240r2700prime_5_target := d_010rb_100_kr240r2700prime_5_target + 8;
+    ELSIF d5 < -8 THEN d_010rb_100_kr240r2700prime_5_target := d_010rb_100_kr240r2700prime_5_target - 8;
+    ELSE d_010rb_100_kr240r2700prime_5_target := t5;
+    END_IF;
+    d6 := t6 - d_010rb_100_kr240r2700prime_6_target;
+    IF d6 > 3 THEN d_010rb_100_kr240r2700prime_6_target := d_010rb_100_kr240r2700prime_6_target + 3;
+    ELSIF d6 < -3 THEN d_010rb_100_kr240r2700prime_6_target := d_010rb_100_kr240r2700prime_6_target - 3;
+    ELSE d_010rb_100_kr240r2700prime_6_target := t6;
+    END_IF;
+    d7 := t7 - d_010ges191_1_target;
+    IF d7 > 15 THEN d_010ges191_1_target := d_010ges191_1_target + 15;
+    ELSIF d7 < -15 THEN d_010ges191_1_target := d_010ges191_1_target - 15;
+    ELSE d_010ges191_1_target := t7;
+    END_IF;
+
+    (* 以本步所选目标判反馈到位 *)
+    n1 := d_010rb_100_kr240r2700prime_1_actual - t1; IF n1 < 0 THEN n1 := -n1; END_IF;
+    n2 := d_010rb_100_kr240r2700prime_2_actual - t2; IF n2 < 0 THEN n2 := -n2; END_IF;
+    n3 := d_010rb_100_kr240r2700prime_3_actual - t3; IF n3 < 0 THEN n3 := -n3; END_IF;
+    n4 := d_010rb_100_kr240r2700prime_4_actual - t4; IF n4 < 0 THEN n4 := -n4; END_IF;
+    n5 := d_010rb_100_kr240r2700prime_5_actual - t5; IF n5 < 0 THEN n5 := -n5; END_IF;
+    n6 := d_010rb_100_kr240r2700prime_6_actual - t6; IF n6 < 0 THEN n6 := -n6; END_IF;
+    n7 := d_010ges191_1_actual - t7; IF n7 < 0 THEN n7 := -n7; END_IF;
+    pos_ok := (n1 <= 3) AND (n2 <= 3) AND (n3 <= 3) AND (n4 <= 3) AND (n5 <= 3) AND (n6 <= 3) AND (n7 <= 3);
+
+    (* 本步应保持的夹位反馈: 移动步也校验 *)
+    IF grip_target THEN
+      grip_ok := d_010grf141_opened;
+    ELSE
+      grip_ok := d_010grf141_closed;
+    END_IF;
+
+    (* 反馈同时满足并连续保持35扫描(700ms)后推进 *)
+    IF pos_ok AND grip_ok THEN
+      IF hold_cnt < 35 THEN
+        hold_cnt := hold_cnt + 1;
+      END_IF;
+    ELSE
+      hold_cnt := 0;
+    END_IF;
+
+    IF hold_cnt >= 35 THEN
+      hold_cnt := 0;
+      IF motion_phase < 8 THEN
+        motion_phase := motion_phase + 1;
+      ELSE
+        motion_phase := 0;
+        cycle_busy := FALSE;
+        cycle_done := TRUE;
+      END_IF;
+    END_IF;
+  END_IF;
+END_IF;
+]]></xhtml>
+          </ST>
+        </body>
+      </pou>
+    </pous>
+  </types>
+  <instances/>
+</project>

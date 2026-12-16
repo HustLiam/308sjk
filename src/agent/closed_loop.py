@@ -17,7 +17,7 @@ from .orchestrator import Orchestrator, narrate
 from .pipeline import PLCGenerator
 from .requirement import RequirementUnderstander
 from .scene_gen import SceneSpecGenerator
-from .test_plan import TestPlanGenerator, PlanFeasibilityError
+from .test_plan import TestPlanGenerator, TestPlanError, PlanFeasibilityError
 from .memory import MemoryStore
 
 
@@ -86,16 +86,18 @@ class RecordingClient(BigModelClient):
 
 
 def record_api_blocked(exc, run, client, stage):
-    """需求理解/规划阶段也留下明确终态，不将余额不足送去PLC修复。"""
-    if not re.search(r"HTTP\s+(?:401|402)\b", str(exc)):
+    """Record model service failures without turning them into PLC repair tasks."""
+    status = getattr(client, "blocked_status", None)
+    if status not in ("api_blocked", "api_unavailable") and not re.search(r"HTTP\s+(?:401|402)\b", str(exc)):
         return False
-    data = {"status": "api_blocked", "stage": stage, "error": str(exc), "model": MODEL,
+    status = status or "api_blocked"
+    data = {"status": status, "stage": stage, "error": str(exc), "model": MODEL,
             "model_calls": client.calls, "generation_mode": "full_xml", "seed_used": False,
             "require_online": True, "run_dir": str(run)}
     for name in ("api_error.json", "manifest.json"):
         (Path(run) / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    narrate("api_blocked", data)
-    print("RESULT: api_blocked -> %s" % run, flush=True)
+    narrate(status, data)
+    print("RESULT: %s -> %s" % (status, run), flush=True)
     return True
 
 
@@ -136,7 +138,12 @@ def main():
             raise
         (run / "requirement_report.json").write_text(json.dumps(result["report"], ensure_ascii=False, indent=2), encoding="utf-8")
         if result["spec"] is None:
-            raise ValueError("需求理解未通过: %s" % result["report"])
+            data = {"status": "requirement_failed", "stage": "requirement", "report": result["report"],
+                    "model": MODEL, "model_calls": client.calls, "seed_used": False, "generation_mode": "full_xml"}
+            (run / "manifest.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            narrate("requirement_failed", data)
+            print("RESULT: requirement_failed -> %s" % run, flush=True)
+            return 2
         spec = result["spec"]
     spec["task_id"], spec["prog_id"] = task, 4
     (run / "requirement_spec.model.json").write_text(
@@ -156,6 +163,14 @@ def main():
         if record_api_blocked(exc, run, client, "test_plan"):
             return 2
         raise
+    except TestPlanError as exc:
+        data = {"status": "planning_failed", "stage": "test_plan", "error": str(exc),
+                "model": MODEL, "model_calls": client.calls, "seed_used": False, "generation_mode": "full_xml"}
+        for name in ("planning_error.json", "manifest.json"):
+            (run / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        narrate("planning_failed", data)
+        print("RESULT: planning_failed -> %s" % run, flush=True)
+        return 2
     print("[preflight] LLM 测试计划已校验；将按计划启动仿真并执行激励。", flush=True)
     generator = PLCGenerator(client=client, no_cards=True, generation_mode="full_xml", report=lambda s: print(s, flush=True))
     client.stage = "plc_generation_and_diagnosis"

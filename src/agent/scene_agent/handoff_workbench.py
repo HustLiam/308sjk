@@ -8,8 +8,9 @@ import time
 import uuid
 import zipfile
 
+from . import assembly_flow
 from .assembly_handoff import build_handoff
-from .common import confined, read_json, write_json
+from .common import confined, publish_new, read_json, write_json
 from .handoff_motion import joints_of, load_devices, require
 from .handoff_preview import _project, build_motion_preview, reviewable
 from .handoff_review import apply_decisions, motion_variants, prepare_review
@@ -96,6 +97,11 @@ def _expose(record, version, folder, path, label, name):
     url = (f"/api/device-scene/dae-file?id={record['id']}&revision={version['revision']}"
            f"&file={token}")
     version['downloads'].append(dict(label=label, url=url))
+
+
+def _static_download(folder, record, version):
+    if record.get('baseline_id'):
+        _expose(record, version, folder, folder / 'static.zip', '下载静态 DAE 包', 'static.zip')
 
 
 def _checked_root(folder, record):
@@ -236,7 +242,7 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
         write_json(stage / 'index.json', source)
         write_json(stage / 'review.json', sheet)
         if prepared:
-            drafts.rename(stage/'drafts')
+            publish_new(drafts, stage/'drafts')
         elif example:
             from .rail_exercise import DRAFT
             preview = example['preview']
@@ -256,7 +262,7 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
         version = dict(revision=revision, summary=summary, preview=True, confirmed=False,
                        downloads=[], assets={}, nodes=record['nodes'], static=static,
                        variants=[dict(choices=v['choices'], ready=reviewable(v)) for v in variants])
-        stage.rename(target)
+        publish_new(stage, target)
     if static:
         message = '缺少运动关系。可用现有资料生成试转提案，或补充关节资料。'
     elif not allowed:
@@ -280,6 +286,7 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
         from urllib.parse import unquote
         orig = confined(root, unquote(read_json(folder/'input-index.json')['devices'][0]['uri'].split('#')[0]))
         _expose(record, version, folder, orig, '导入模型 DAE', 'input.dae')
+    _static_download(folder, record, version)
     record['versions'].append(version)
     record.update(revision=revision, phase='needs_input' if notice or not allowed else 'pending',
                   message=notice or message)
@@ -494,10 +501,11 @@ def _confirm(folder, record, data):
                     z.write(f, f.relative_to(package).as_posix())
         destination = path / ('accepted-'+uuid.uuid4().hex)
         destination.mkdir()
-        package.rename(destination/'package')
-        (stage/'handoff.zip').rename(destination/'handoff.zip')
+        publish_new(package, destination/'package')
+        publish_new(stage/'handoff.zip', destination/'handoff.zip')
     version.update(confirmed=True, confirmed_choices=decisions['choices'], downloads=[], assets={})
     _expose(record, version, folder, destination/'handoff.zip', '下载完整 DAE 包', 'handoff.zip')
+    _static_download(folder, record, version)
     for i, dae in enumerate(sorted((destination/'package'/'dae_lib').rglob('*.motion_*.dae')), 1):
         _expose(record, version, folder, dae, '运动学 DAE · '+dae.name, f'motion-v{version["revision"]}-{i}.dae')
     write_json(path / 'decisions.json', decisions)
@@ -506,12 +514,12 @@ def _confirm(folder, record, data):
 
 def submit(workbench, action, data):
     """Use the workbench executor. A stale tab can never publish a newer draft."""
-    if action not in ('dae-start', 'dae-revise', 'dae-confirm'):
+    if action not in ('dae-start', 'dae-revise', 'dae-confirm', 'dae-step', 'dae-io', 'dae-aml', 'dae-install'):
         raise SceneWebError('未知运动学操作。', 404)
     if action == 'dae-start' and (data.get('example') == 'arm' or any(
             str(data.get(k) or '').lower().strip().endswith(('.step', '.stp')) for k in ('path', 'joint_path'))):
         raise SceneWebError('请先由 A 将 CAD 转为分件静态 DAE，B 接收 .dae 或装配 index.json。')
-    for key in ('path', 'joint_path', 'feedback', 'request', 'device', 'joint', 'example'):
+    for key in ('path', 'joint_path', 'feedback', 'request', 'device', 'joint', 'example', 'station'):
         value = data.get(key, '')
         if value is not None and (not isinstance(value, str) or len(value) > 12000):
             raise SceneWebError('输入应为 12000 字以内的文本。')
@@ -521,7 +529,14 @@ def submit(workbench, action, data):
         if not hasattr(workbench, 'dae_jobs'):
             workbench.dae_jobs = set()
         rail = action == 'dae-start' and _rail_example(data)
-        if action == 'dae-start':
+        baseline = None
+        if action == 'dae-start' and data.get('baseline_id'):
+            baseline, original = _record(workbench, data['baseline_id'])
+            if original['phase'] != 'grouping' or original['step']['digest'] != data.get('step_digest'):
+                raise SceneWebError('请先核对当前 STEP 的设备归属。', 409)
+            if data.get('example') or data.get('path'):
+                raise SceneWebError('请只选择一份静态装配。')
+        if action in ('dae-start', 'dae-step'):
             if rail and workbench.rail_job in workbench.dae_jobs:
                 return _public(_record(workbench, workbench.rail_job)[1])
             ident = uuid.uuid4().hex
@@ -529,6 +544,11 @@ def submit(workbench, action, data):
             folder.mkdir(parents=True)
             record = dict(id=ident, revision=0, versions=[], nodes=[],
                           inputs={k:data.get(k) or '' for k in ('path','example','request','joint_path')})
+            if baseline:
+                record.update(baseline_id=original['id'], station=original['step']['station'])
+                record['inputs']['use_agent'] = data.get('use_agent') is True
+            if action == 'dae-step':
+                record['inputs'].update(station=data.get('station'), up_axis=data.get('up_axis'))
         else:
             ident = data.get('id')
             folder, record = _record(workbench, ident)
@@ -537,7 +557,13 @@ def submit(workbench, action, data):
                 raise SceneWebError('当前任务正在处理或版本已变化，请刷新后再试。', 409)
             if action == 'dae-confirm' and record['versions'][-1]['confirmed']:
                 raise SceneWebError('这个版本已确认。', 409)
+            if action in ('dae-io', 'dae-aml', 'dae-install') and not record['versions'][-1]['confirmed']:
+                raise SceneWebError('请先确认最新版本的整体运动。', 409)
         message = {'dae-start':'读取几何、关节和装配资料…', 'dae-revise':'根据反馈重写运动学 DAE 并复验…',
+                   'dae-step':'读取 STEP 装配树、拆分零件并核对初始位置…',
+                   'dae-io':'回读已确认的 DAE 包，整理关节和信号…',
+                   'dae-aml':'生成装配 AML，编译模型并检查安装关系及 I/O…',
+                   'dae-install':'逐轴检查仿真反馈并保存到本地场景…',
                    'dae-confirm':'重建并检查 DAE 交接包…'}[action]
         if action == 'dae-revise' and data.get('force_agent') is True:
             message = '正在处理运动反馈，生成后会自动播放新版，等待你确认。'
@@ -551,14 +577,30 @@ def submit(workbench, action, data):
 
         def process():
             try:
-                if action == 'dae-start':
+                if action == 'dae-step':
+                    assembly_flow.scan(folder, record, data)
+                elif action == 'dae-start':
+                    if baseline:
+                        _progress(folder, record, '核对设备划分和 STEP 初态，打包静态 DAE…')
+                        path = assembly_flow.approve(baseline, folder, data)
+                        data['path'] = record['inputs']['path'] = str(path)
                     _start(workbench, folder, record, data)
+                elif action == 'dae-io':
+                    assembly_flow.prepare_io(folder, record['versions'][-1])
+                    record.update(phase='io', message='请核对仿真地址和控制方向。')
+                elif action == 'dae-aml':
+                    assembly_flow.publish_aml(folder, record, data, _expose)
+                elif action == 'dae-install':
+                    assembly_flow.install_scene(folder, record, data)
                 elif action == 'dae-revise':
                     _revise(workbench, folder, record, data)
                 else:
                     _confirm(folder, record, data)
             except Exception as error:
-                record.update(phase='needs_input' if record['versions'] else 'failed',
+                phase = 'needs_input' if record['versions'] else 'failed'
+                if action == 'dae-install' and record['versions'][-1].get('aml'):
+                    phase = 'install_failed'
+                record.update(phase=phase,
                               message=str(error)[:800] or '生成失败，请核对输入。')
             finally:
                 with workbench.lock:

@@ -1315,6 +1315,10 @@
     // The intake dialog overlays DAE authoring. Only a handoff to another
     // workflow should close the underlying preview.
     if($('ds-dae').open)$('ds-dae').close();
+    if(type==='assembly') {
+      openDae({stepPath:items[0].path,request});
+      return;
+    }
     const settings=$('ds-settings');
     if(!settings.open)settings.showModal();
     if(type==='dae'&&items.length===1){
@@ -1349,6 +1353,7 @@
     daePanel.open(options);
   }
   $('ds-dae-open').onclick=()=>openDae();
+  $('ds-abc-open').onclick=()=>openDae({stepPath:''});
   $('ds-robotcell-source-kind').onchange=renderRobotCellSource;
   $('ds-robotcell-form').onsubmit=async event=>{
     event.preventDefault();if(blocked())return;
@@ -1521,7 +1526,7 @@
     const motion=new URLSearchParams(location.search).get('motion_dae');
     if(motion){
       if($('workflow-panel-3').hidden)$('workflow-tab-3').click();
-      openDae({id:motion==='1'?'':motion});
+      openDae(motion==='step'?{stepPath:''}:{id:motion==='1'?'':motion});
     }
   }
 })();

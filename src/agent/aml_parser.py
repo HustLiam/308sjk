@@ -29,6 +29,7 @@ localname 匹配，工程工具导出两种形态都存在）。
 CLI 入口: tools/aml_parser.py（gc 文档 §0 登记的交付物形态）。
 """
 
+import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -84,6 +85,8 @@ def _attr_value(el):
     if node is None or not (node.text or "").strip():
         return None
     text = node.text.strip()
+    if el.get("Name") == "component_id":
+        return text  # preserve leading zeroes on instance IDs
     if re.fullmatch(r"[+-]?\d+", text):
         return int(text)
     try:
@@ -177,6 +180,18 @@ def _parse_io_interface(iface, device_path, problems):
 
 # ---------------- 设备树遍历 ----------------
 
+def _index_interface(ctx, owner, path, iface):
+    """Accept both interface IDs and CAEX 2.15 [component ID]:[interface name]."""
+    keys = [iface.get("ID")]
+    if owner.get("ID") and iface.get("Name"):
+        keys.append("[%s]:[%s]" % (owner.get("ID"), iface.get("Name")))
+    for key in filter(None, keys):
+        if key in ctx["ifaces"]:
+            ctx["ifaces"][key] = None  # Never pick one side of an ambiguous reference.
+        else:
+            ctx["ifaces"][key] = (path, iface.get("Name"))
+
+
 def _walk(ie, parent_path, ctx):
     """先序遍历 InternalElement，收集 devices / io_points / links / 接口索引。"""
     name = ie.get("Name")
@@ -184,7 +199,7 @@ def _walk(ie, parent_path, ctx):
     role_req = _first_child(ie, "RoleRequirements")
     dev = {"name": name, "path": path,
            "type": _short(ie.get("RefBaseSystemUnitPath") or "") or None,
-           "role": _short(role_req.get("Role") or "") if role_req is not None else None,
+           "role": _short(role_req.get("Role") or role_req.get("RefBaseRoleClassPath") or "") if role_req is not None else None,
            "params": _el_attrs(ie), "electrical": {}, "io": [], "children": []}
     for key, names in ELECTRICAL_KEYS.items():
         for src in names:
@@ -200,9 +215,7 @@ def _walk(ie, parent_path, ctx):
             child_dev = _walk(child, path, ctx)
             dev["children"].append(child_dev["path"])
         elif tag == "ExternalInterface":
-            iface_id = child.get("ID")
-            if iface_id:
-                ctx["ifaces"][iface_id] = (path, child.get("Name"))
+            _index_interface(ctx, ie, path, child)
             point = _parse_io_interface(child, path, ctx["problems"])
             if point is not None:
                 if point["name"] in ctx["io_names"]:
@@ -231,7 +244,7 @@ def _resolve_links(ctx):
         for ref in (link["a_ref"], link["b_ref"]):
             end = ctx["ifaces"].get(ref)
             if end is None:
-                ctx["problems"].append("link[%s]: 端点 %r 未在任意 ExternalInterface ID 中找到"
+                ctx["problems"].append("link[%s]: 端点 %r 缺失或无法唯一定位"
                                        % (link["name"], ref))
                 ends = None
                 break
@@ -329,6 +342,62 @@ def _extract_axes(ctx):
     return axes
 
 
+def _position_channels(hierarchy, points, problems):
+    """Join explicit RobotCell position channels by instance AND source joint, never display order."""
+    lookup = {p["name"]: p for p in points}
+    pairs = {}
+    for owner in hierarchy.iter():
+        if _local(owner.tag) != "InternalElement":
+            continue
+        for iface in _children(owner, "ExternalInterface"):
+            if not iface.get("RefBaseClassPath", "").startswith("RobotCellSignalLibrary/"):
+                continue
+            attrs = _el_attrs(iface)
+            role, source = attrs.get("role"), attrs.get("source_id")
+            if role not in ("target", "actual") and not source:
+                continue
+            name, cid = iface.get("Name"), owner.get("ID")
+            point = lookup.get(name)
+            scale = attrs.get("per_count")
+            if (not cid or cid != attrs.get("component_id") or not isinstance(source, str)
+                    or "#" not in source or role not in ("target", "actual") or not point
+                    or point["dir"] != ("output" if role == "target" else "input")
+                    or point["type"] != "INT" or point["unit"] not in ("deg", "mm")
+                    or not re.fullmatch(r"%QW[0-9]+", str(point["address"]))
+                    or not point["range"] or not all(type(n) is int and -32768 <= n <= 32767 for n in point["range"])
+                    or type(scale) not in (float, int) or not math.isfinite(scale) or scale <= 0):
+                problems.append(f"轴信号归属、方向、量程或比例错误 {name}")
+                continue
+            pair = pairs.setdefault((cid, source), {})
+            if role in pair:
+                problems.append(f"同一关节重复的 {role} 信号 {name}")
+            pair[role] = (point, scale)
+
+    result = []
+    for (cid, source), pair in pairs.items():
+        if set(pair) != {"target", "actual"}:
+            problems.append(f"关节缺少目标或反馈 {cid} {source}")
+            continue
+        cmd, scale = pair["target"]
+        fb, feedback_scale = pair["actual"]
+        if scale != feedback_scale or any(cmd[k] != fb[k] for k in ("range", "unit", "device")):
+            problems.append(f"关节目标与反馈的量程、单位或比例不一致 {source}")
+            continue
+        result.append(dict(component_id=cid, source_id=source, device=cmd["device"],
+                           axis=f"j{len(result)+1:03d}", unit=cmd["unit"], per_count=scale,
+                           raw_range=cmd["range"], cmd=cmd["name"], fb=fb["name"],
+                           cmd_addr=int(cmd["address"][3:]), fb_addr=int(fb["address"][3:])))
+    return result
+
+
+def _channel_axis(channel):
+    return dict(axis=channel["axis"], device=channel["device"],
+                type="linear" if channel["unit"] == "mm" else "rotary_finite",
+                stroke=[x * channel["per_count"] for x in channel["raw_range"]], unit=channel["unit"],
+                limits={"vmax": None, "accel": None}, defaults={"velocity": None, "acceleration": None, "deceleration": None},
+                poswin=None, wrap=None, io={key: channel[key] for key in ("cmd", "fb")})
+
+
 # ---------------- 对外入口 ----------------
 
 def _is_file_quiet(source) -> bool:
@@ -341,7 +410,7 @@ def _is_file_quiet(source) -> bool:
         return False
 
 
-def parse_aml(source):
+def parse_aml(source, *, position_channels=None):
     """解析 AML 文件路径或 XML 文本。返回 (device_model, problems)。
 
     device_model 结构见 schemas/device_model.schema.json（gc 拥有）；problems 为空即
@@ -374,9 +443,7 @@ def parse_aml(source):
     # 站级直接挂的接口/链接（不属任何设备）也纳入拓扑
     station = hierarchy.get("Name") or ""
     for iface in _children(hierarchy, "ExternalInterface"):
-        iface_id = iface.get("ID")
-        if iface_id:
-            ctx["ifaces"][iface_id] = (station, iface.get("Name"))
+        _index_interface(ctx, hierarchy, station, iface)
         point = _parse_io_interface(iface, station, ctx["problems"])
         if point is not None:
             ctx["io_points"].append(point)
@@ -384,6 +451,14 @@ def parse_aml(source):
                          "b_ref": l.get("RefPartnerSideB")}
                         for l in _children(hierarchy, "InternalLink"))
 
+    channels = _position_channels(hierarchy, ctx["io_points"], ctx["problems"])
+    if position_channels is not None:
+        position_channels.extend(channels)
+    axes = _extract_axes(ctx)
+    for channel in channels:
+        if any(a["axis"] == channel["axis"] or a["device"] == channel["device"] for a in axes):
+            ctx["problems"].append("重复的轴定义 " + channel["axis"])
+    axes.extend(_channel_axis(c) for c in channels)
     model = {
         "schema_version": DEVICE_MODEL_VERSION,
         "source": {"file": display,
@@ -393,7 +468,7 @@ def parse_aml(source):
         "devices": ctx["devices"],
         "io_points": ctx["io_points"],
         "topology": {"links": _resolve_links(ctx)},
-        "kinematics": {"axes": _extract_axes(ctx)},
+        "kinematics": {"axes": axes},
     }
     return model, ctx["problems"]
 

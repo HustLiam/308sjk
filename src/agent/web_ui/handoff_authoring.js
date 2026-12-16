@@ -13,6 +13,7 @@ class DaeAuthoring {
     this.api = api;
     this.$ = name => dialog.querySelector('#ds-dae-' + name);
     this.generation = 0;
+    if (globalThis.AssemblyFlow) this.flow = new AssemblyFlow(this);
     const $ = this.$;
     // Keep the clock outside the live region. Only announce actual stage changes.
     this.elapsed = document.createElement('div');
@@ -123,7 +124,7 @@ class DaeAuthoring {
     history.replaceState(history.state,'',url);
   }
 
-  open({id, path, jointPath, request} = {}) {
+  open({id, path, jointPath, request, stepPath} = {}) {
     if (this.dialog.open && path && !id) {
       const oldPath = this.$('path').value.trim();
       this.setup({path, joint_path:jointPath || (!oldPath || oldPath === path ? this.$('joints').value : ''),
@@ -133,11 +134,13 @@ class DaeAuthoring {
     if (!this.dialog.open) this.dialog.showModal();
     this.$('agent').checked = true;
     this.setup({path, joint_path:jointPath, request});
-    if (id) this.restore(id);
+    if (stepPath !== undefined) this.flow.start(stepPath,request);
+    else if (id) this.restore(id);
   }
 
   clear(keepPreview = false) {
     this.generation++;
+    this.readRetries = 0;
     clearTimeout(this.timer);
     this.stopClock();
     this.state = this.version = null;
@@ -218,6 +221,7 @@ class DaeAuthoring {
     $('path').readOnly = !!this.example;
     if (this.example) $('path').value = this.name(inputs);
     this.supplyMode(supply);
+    this.flow?.view('b');
     $('joint-options').open = supply || !!inputs.joint_path;
     $('guidance').textContent = legacy ?
       '这是旧版设计任务。请先选择 A 提供的静态 DAE 或 index.json，再补充资料。取消可回到原预览。' : supply ?
@@ -242,6 +246,7 @@ class DaeAuthoring {
   }
 
   name(inputs) {
+    if (inputs.station) return inputs.station + ' · STEP';
     return motionExamples[inputs.example] || inputs.path?.split(/[\\/]/).pop() || '历史运动任务';
   }
 
@@ -262,6 +267,7 @@ class DaeAuthoring {
 
   lock(busy) {
     this.busy = busy;
+    this.flow?.lock(busy);
     if (!busy) this.stopClock();
     for (const name of ['agent','start','reset','intake','resume',...Object.keys(motionExamples),'versions','compare','edit-open','revise','joints-select','import'])
       this.$(name).disabled = busy;
@@ -302,13 +308,15 @@ class DaeAuthoring {
       $('status').className = '';
     }
     try {
-      if (data && action !== 'start') Object.assign(data, {id:this.state.id, revision:this.revision});
+      if (data && !['start','step'].includes(action)) Object.assign(data, {id:this.state.id, revision:this.revision});
       const state = await this.api('/api/device-scene/dae-' + action, data);
       if (token !== this.generation) return;
+      this.readRetries = 0;
       if (!this.state) {
         this.query(state.id);
         this.fill(state.inputs || this.inputs);
-        this.recent({id:state.id, name:this.name(this.inputs) + ' · ' + state.id.slice(-6)});
+        if (state.baseline_id) $('agent').checked = state.inputs.use_agent === true;
+        this.recent({id:state.id, name:(state.station ? state.station + ' · 运动' : this.name(this.inputs)) + ' · ' + state.id.slice(-6)});
       }
       this.state = state;
       if ($('status').textContent !== state.message) $('status').textContent = state.message;
@@ -325,6 +333,7 @@ class DaeAuthoring {
       this.lock(false);
       $('model').hidden = false;
       $('status').className = state.phase;
+      if (this.flow?.stepState(state)) return;
       if (state.versions.length) {
         if (this.returnPreview) {
           this.returnPreview = null;
@@ -336,9 +345,17 @@ class DaeAuthoring {
       } else {
         $('setup').hidden = false;
         $('reset').hidden = !!this.returnPreview;
+        this.flow?.failed(state);
       }
     } catch (error) {
       if (token !== this.generation) return;
+      // Retry only the read of an existing job. A write may already have succeeded.
+      if (polling && error instanceof TypeError && (this.readRetries || 0) < 4) {
+        this.readRetries = (this.readRetries || 0) + 1;
+        $('status').textContent = '连接中断，正在重新查询进度…';
+        this.timer = setTimeout(() => this.restore(this.state.id), 1200 * this.readRetries);
+        return;
+      }
       this.lock(false);
       $('status').hidden = true;
       this.alert(error.message);
@@ -353,7 +370,7 @@ class DaeAuthoring {
     }
   }
 
-  display(revision) {
+  display(revision, forcePreview=false) {
     const state = this.state;
     const version = state.versions.find(item => item.revision === revision);
     if (!version || this.busy) return;
@@ -390,6 +407,7 @@ class DaeAuthoring {
     this.showEdit(latest && !version.preview);
     this.dialog.classList.toggle('has-preview',version.preview);
     $('stage').hidden = !version.preview;
+    if (this.flow?.display(version,latest,forcePreview)) return;
     const key = [state.id,revision,latest,version.confirmed].join('/');
     if (this.frame?.dataset.version !== key) {
       this.dialog.scrollTop=0;

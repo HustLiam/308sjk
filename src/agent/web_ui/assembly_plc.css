@@ -1,0 +1,38 @@
+#plc-modes:not([hidden]){display:flex;gap:4px;margin:8px 0 12px}
+#plc-modes button[aria-pressed=true]{background:#e4f5f3;color:#056763;border-color:#9ecac8;font-weight:650}
+.with-assembly>.generation-workspace{display:none!important}
+#plc-station:not([hidden]){display:grid;grid-template-columns:minmax(340px,.85fr) minmax(390px,1.15fr);gap:18px;align-items:start;color:var(--ink)}
+#plc-station .card{display:grid;gap:14px;min-width:0;padding:20px;border:1px solid var(--edge);background:white;overflow:visible;height:auto}
+#plc-station .card>*{min-width:0}
+#plc-station .plc-row,#plc-files{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#plc-station h2,#plc-station p{margin:0}
+#plc-station h2{font-size:18px}
+#plc-station label,#plc-station p,#plc-model-label,#plc-status{font-size:13px;line-height:1.65}
+#plc-station label{display:block}
+#plc-station select,#plc-station textarea{display:block;box-sizing:border-box;width:100%;padding:10px;border:1px solid #b7cbcf;border-radius:7px;color:inherit;background:white;font:inherit;line-height:1.65}
+#plc-station textarea{resize:vertical;min-height:148px}
+#plc-station #plc-consent{display:flex;gap:9px;align-items:center}
+#plc-consent input{width:16px;height:16px;accent-color:#087e88}
+#plc-model-label,#plc-meta{color:#506870}
+#plc-account{border:1px solid var(--edge);border-radius:8px;padding:10px 14px;font-size:13px}
+#plc-account summary{cursor:pointer;color:#076563;font-weight:600;line-height:1.65}
+#plc-account[open]>*+*{margin-top:8px}
+#plc-account p{color:#506870;font-size:12px}
+#plc-account #plc-account-result{font-size:13px;color:#076563}
+#plc-account #plc-account-result.problem{color:#a1491e}
+#plc-account-result:empty{display:none}
+#plc-account #plc-key{flex:1 1 180px;min-width:0;padding:9px 10px;border:1px solid #b7cbcf;border-radius:7px;background:white;color:inherit;font-size:14px}
+#plc-status,#plc-message{color:#076563}
+#plc-message.problem{color:#a1491e}
+#plc-scope{padding:10px 14px;background:#eff7f6;border-radius:8px}
+#plc-progress{font-size:13px;line-height:1.9;color:#425c69;max-height:195px;overflow:auto}
+#plc-files{justify-content:flex-start}
+#plc-files a{font-weight:600;color:#09665f;background:#edf8f7;padding:9px 13px;border-radius:6px;text-decoration:none}
+#plc-files a:hover{text-decoration:underline}
+#plc-station .plc-io{max-height:51vh;overflow:auto;border:1px solid var(--edge);border-radius:8px}
+#plc-station table{border-collapse:collapse;width:100%;font-size:12px}
+#plc-station th,#plc-station td{padding:10px;text-align:left;border-bottom:1px solid var(--edge);white-space:nowrap}
+#plc-station th{position:sticky;top:0;background:#eef5f6}
+#plc-station td:first-child{white-space:normal;overflow-wrap:anywhere;font-family:Consolas,monospace}
+#plc-station :is(#plc-message,#plc-files,#plc-progress):empty{display:none}
+@media(max-width:860px){#plc-station:not([hidden]){grid-template-columns:1fr}#plc-station .plc-task{grid-row:1}#plc-station .plc-io{max-height:280px}}

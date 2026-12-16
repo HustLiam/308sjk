@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://www.plcopen.org/xml/tc6_0201">
+  <fileHeader companyName="ST010" productName="GripperOpenCloseTest" productVersion="1.0" creationDateTime="2026-12-15T00:00:00"/>
+  <contentHeader name="ST010_GripperTest" modificationDateTime="2026-12-15T00:00:00"/>
+  <types>
+    <dataTypes/>
+    <pous>
+      <pou name="PLC_PRG" pouType="program">
+        <interface>
+          <localVars>
+            <variable name="run" address="%QX2.0"><type><BOOL/></type></variable>
+            <variable name="cycle_start" address="%QX2.1"><type><BOOL/></type></variable>
+            <variable name="cycle_reset" address="%QX2.2"><type><BOOL/></type></variable>
+            <variable name="cycle_done" address="%QX1.0"><type><BOOL/></type></variable>
+            <variable name="cycle_busy" address="%QX1.1"><type><BOOL/></type></variable>
+            <variable name="d_010grf141_close" address="%QX0.0"><type><BOOL/></type></variable>
+            <variable name="d_010grf141_open" address="%QX0.1"><type><BOOL/></type></variable>
+            <variable name="d_010grf141_closed" address="%QX0.2"><type><BOOL/></type></variable>
+            <variable name="d_010grf141_opened" address="%QX0.3"><type><BOOL/></type></variable>
+            <variable name="prog_id" address="%QW20"><type><INT/></type></variable>
+            <variable name="start_prev"><type><BOOL/></type><initialValue><simpleValue value="false"/></initialValue></variable>
+            <variable name="start_edge"><type><BOOL/></type><initialValue><simpleValue value="false"/></initialValue></variable>
+            <variable name="state"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="close_count"><type><INT/></type><initialValue><simpleValue value="0"/></initialValue></variable>
+            <variable name="close_hold"><type><BOOL/></type><initialValue><simpleValue value="false"/></initialValue></variable>
+            <variable name="open_hold"><type><BOOL/></type><initialValue><simpleValue value="false"/></initialValue></variable>
+            <variable name="done_latch"><type><BOOL/></type><initialValue><simpleValue value="false"/></initialValue></variable>
+            <variable name="timing_on"><type><BOOL/></type><initialValue><simpleValue value="false"/></initialValue></variable>
+            <variable name="gap_done"><type><BOOL/></type><initialValue><simpleValue value="false"/></initialValue></variable>
+            <variable name="ton_gap"><type><derived name="TON"/></type></variable>
+          </localVars>
+        </interface>
+        <body>
+          <ST><![CDATA[
+prog_id := 4;
+
+(* 标准 TON 每扫描仅调用一次，IN 为保持量 timing_on，仅在 CASE 外调用。
+   timing_on 在闭合到位那一扫描置 TRUE 并保持到间隔到：
+   本次计时与“回程(闭合→开位) + 开位等待”是并行关系，回程那段并不额外叠加，
+   TON 的预置值只需补足闭合到位→下一次闭合到位间隔需求的固定开销之外的剩余量。
+   经两轮实测估计固定开销（扫描+通讯+反馈到位读取）约 180ms：
+     实测 PT=900ms 时真实间隔 1079/1082/1098/1096ms；
+     实测 PT=700ms 时真实间隔 894/883ms（PLC 回读 900/876ms）。
+   故取 PT = 1000 - 180 = 820ms，为最接近 20ms 扫描整数倍的值，
+   预计闭合到闭合约 1.00s，稳定靠近 0.900~1.100s 验收区间中心。
+   扫描时序：到位反馈读取后本扫描置 timing_on，TON 于下一扫描开始计时；
+   TON 完成只切换状态(state 40→20)，下一扫描才输出合指令；
+   合到位反馈仍是唯一推进条件，定时绝不替代到位反馈。 *)
+ton_gap(IN := timing_on, PT := T#820MS);
+gap_done := ton_gap.Q;
+
+IF (cycle_reset) OR (NOT run) THEN
+    state := 0;
+    close_hold := FALSE;
+    open_hold := FALSE;
+    done_latch := FALSE;
+    close_count := 0;
+    timing_on := FALSE;
+    gap_done := FALSE;
+    start_prev := FALSE;
+    start_edge := FALSE;
+ELSE
+    start_edge := cycle_start AND NOT start_prev;
+    start_prev := cycle_start;
+
+    (* 仅在空闲(state=0)或完成保持(state=60)时受理新的启动上升沿；
+       启动电平持续为真不重复触发 *)
+    IF start_edge THEN
+        IF (state = 0) OR (state = 60) THEN
+            close_count := 0;
+            timing_on := FALSE;
+            done_latch := FALSE;
+            close_hold := FALSE;
+            open_hold := FALSE;
+            state := 10;
+        END_IF;
+    END_IF;
+
+    CASE state OF
+    10: (* 到开位：open 指令保持至 opened 到位反馈 *)
+        close_hold := FALSE;
+        open_hold := TRUE;
+        timing_on := FALSE;
+        IF d_010grf141_opened THEN
+            open_hold := FALSE;
+            close_hold := FALSE;
+            state := 20;
+        END_IF;
+
+    20: (* 闭合：close 指令保持至 closed 到位反馈 *)
+        close_hold := TRUE;
+        open_hold := FALSE;
+        IF d_010grf141_closed THEN
+            close_hold := FALSE;
+            open_hold := FALSE;
+            IF close_count < 3 THEN
+                close_count := close_count + 1;
+            END_IF;
+            (* 本次闭合到位读数起算闭合间隔，TON 于下一扫描开始计时 *)
+            timing_on := TRUE;
+            state := 30;
+        END_IF;
+
+    30: (* 回程：立即改发 open 指令并保持至 opened 到位反馈；
+           此行与 TON 计时并行，不额外消耗定时 *)
+        close_hold := FALSE;
+        open_hold := TRUE;
+        IF d_010grf141_opened THEN
+            open_hold := FALSE;
+            close_hold := FALSE;
+            IF close_count >= 3 THEN
+                state := 50;      (* 三次闭合已完成，收尾 *)
+            ELSE
+                state := 40;      (* 开位等待节拍 *)
+            END_IF;
+        END_IF;
+
+    40: (* 开位等待：TON.Q 为真才许可下一次闭合；
+           定时完成只在本扫描切换状态，下一扫描(状态20)才输出合指令 *)
+        close_hold := FALSE;
+        open_hold := FALSE;
+        IF gap_done THEN
+            timing_on := FALSE;   (* 间隔到，停计时 *)
+            state := 20;
+        END_IF;
+
+    50: (* 完成：撤销两指令与 busy，完成标志保持，停在开位 *)
+        close_hold := FALSE;
+        open_hold := FALSE;
+        timing_on := FALSE;
+        done_latch := TRUE;
+        state := 60;
+
+    60: (* 完成保持：等待复位、停用或新的启动上升沿 *)
+        close_hold := FALSE;
+        open_hold := FALSE;
+        timing_on := FALSE;
+
+    ELSE
+        close_hold := FALSE;
+        open_hold := FALSE;
+        timing_on := FALSE;
+        state := 0;
+    END_CASE;
+END_IF;
+
+d_010grf141_close := close_hold AND NOT open_hold;
+d_010grf141_open := open_hold AND NOT close_hold;
+
+cycle_busy := (state <> 0) AND (state <> 60) AND run AND NOT cycle_reset;
+cycle_done := done_latch AND run AND NOT cycle_reset;
+          ]]></ST>
+        </body>
+      </pou>
+    </pous>
+  </types>
+  <instances/>
+</project>

@@ -2,12 +2,20 @@
 import math
 import json
 import time
+from itertools import groupby
 
 from pymodbus.exceptions import ModbusException
 
 
 class PlanTimeout(RuntimeError):
     pass
+
+
+def point_state_matches(point, name, expected):
+    declared = point['states'].get(name)
+    if isinstance(declared, dict):
+        declared = declared.get('equals')
+    return type(declared) is type(expected) and declared == expected
 
 
 def conditions_match(clauses, sample):
@@ -145,7 +153,8 @@ def evaluate_path_checks(plan, trace):
             def matches(sample):
                 return all(isinstance(sample.get(n), (int, float)) and math.isfinite(sample[n])
                            and abs(sample[n] - val) <= point["tolerance"][n] for n, val in point["values"].items()) and all(
-                            n in sample and sample[n] == val for n, val in point["states"].items())
+                            conditions_match([{"signal": n, **val}], sample) if isinstance(val, dict)
+                            else n in sample and sample[n] == val for n, val in point["states"].items())
             for index in range(cursor, len(trace)):
                 sample = trace[index]
                 if matches(sample):
@@ -166,11 +175,73 @@ def evaluate_path_checks(plan, trace):
             cursor = found + 1
         if result["pass"]:
             result["evidence"] = "LLM 计划的全部%d个物理路点按序到达且工艺状态满足" % len(reached)
+            if check.get("terminal") is True:
+                result["terminal_pass"] = bool(trace) and matches(trace[-1])
+                if not result["terminal_pass"]:
+                    result.update({"pass": False, "evidence": result["evidence"] + "；最终样本未保持声明的任务终态"})
         segments = check.get("segments")
-        if segments and result["pass"]:
+        if check.get("holds") and result["pass"]:
+            result["holds"] = []
+            for rule in check["holds"]:
+                a, b = rule["from_step"], rule["to_step"]
+                window = trace[reached[a-1]["sample"]:reached[b-1]["sample"]+1]
+                violations = [sample["t"] for sample in window if not conditions_match(rule["all"], sample)]
+                result["holds"].append({**rule, "samples": len(window), "violations": len(violations),
+                                        "first_violation_s": violations[0] if violations else None,
+                                        "pass": not violations})
+                result["evidence"] += f"；区间{a}→{b} 保持条件 {len(violations)} 个违规样本"
+                result["pass"] = result["pass"] and not violations
+        if check.get("timing") and len(reached) == len(check["points"]):
+            result["timing"] = []
+            for rule in check["timing"]:
+                a, b = rule["from_step"], rule["to_step"]
+                elapsed = round(reached[b-1]["t"]-reached[a-1]["t"], 6)
+                ok = rule["min_s"] <= elapsed <= rule["max_s"]
+                result["timing"].append({**rule,"observed_s":elapsed,"pass":ok})
+                result["pass"] = result["pass"] and ok
+                result["evidence"] += f"；路点{a}→{b} {elapsed:g}s（范围{rule['min_s']:g}–{rule['max_s']:g}s，{'通过' if ok else '失败'}）"
+        if check.get("visits"):
+            result["visits"] = []
+            for rule in check["visits"]:
+                names = {clause["signal"] for clause in rule["all"]}
+                observed = bool(trace) and all(names.issubset(sample) for sample in trace)
+                intervals = []
+                if observed:
+                    for matched, group in groupby(trace, key=lambda s: conditions_match(rule["all"], s)):
+                        if matched:
+                            samples = list(group)
+                            start, stop = samples[0]["t"], samples[-1]["t"]
+                            intervals.append({"start_s": start, "end_s": stop,
+                                              "duration_s": round(stop - start, 6)})
+                within_limits = all(rule.get("min_s", 0) <= item["duration_s"] <= rule.get("max_s", math.inf)
+                                    for item in intervals)
+                ok = observed and len(intervals) == rule["count"] and within_limits
+                result["visits"].append({**rule, "observed": observed, "intervals": intervals, "pass": ok})
+                result["pass"] = result["pass"] and ok
+                evidence = (f"观察到位 {len(intervals)}/{rule['count']} 次，持续时间 "
+                            f"{[item['duration_s'] for item in intervals]}s") if observed else "次数检查缺少完整反馈"
+                result["evidence"] += f"；{evidence}（{'通过' if ok else '失败'}）"
+        if check.get("event_timing"):
+            result["event_timing"] = []
+            for rule in check["event_timing"]:
+                times = {}
+                for role in ("from", "to"):
+                    clauses = rule[role]
+                    names = {clause["signal"] for clause in clauses}
+                    complete = bool(trace) and all(names.issubset(sample) for sample in trace)
+                    transitions = [after["t"] for before, after in zip(trace, trace[1:])
+                                   if not conditions_match(clauses, before) and conditions_match(clauses, after)] if complete else []
+                    times[role] = transitions[0] if transitions else None
+                elapsed = (round(times["to"] - times["from"], 6)
+                           if all(value is not None for value in times.values()) else None)
+                ok = elapsed is not None and rule["min_s"] <= elapsed <= rule["max_s"]
+                result["event_timing"].append({**rule, "events_s": times, "observed_s": elapsed, "pass": ok})
+                result["pass"] = result["pass"] and ok
+                result["evidence"] += f"；首次实测事件时间差 {elapsed}s（{'通过' if ok else '失败'}）"
+        if segments and len(reached) == len(check["points"]):
             names, when = segments["signals"], segments["when"]
             edges = [(i, a, b) for i, (a, b) in enumerate(zip(check["points"], check["points"][1:]))
-                     if all(a["states"].get(n) == v and b["states"].get(n) == v for n, v in when.items())]
+                     if all(point_state_matches(a, n, v) and point_state_matches(b, n, v) for n, v in when.items())]
             errors, worst_sample = [], None
             for index, a, b in edges:
                 start = [a["values"][n] for n in names]
