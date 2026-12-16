@@ -121,6 +121,48 @@ def test_io_session_and_acceptance():
     shutil.rmtree(out, ignore_errors=True)
 
 
+def test_mesh_cache_parallel_and_recovery():
+    """Readers never see a partial entry, even with overlapping writers."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from pathlib import Path
+    from unittest.mock import patch
+    import trimesh
+
+    started, release = Event(), Event()
+    dump = json.dump
+
+    def paused_dump(data, stream):
+        if not started.is_set():
+            started.set()
+            assert release.wait(15)
+        dump(data, stream)
+
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        patch.object(asm, "MESH_CACHE", folder),
+        patch.object(trimesh, "load", return_value=trimesh.creation.box()),
+        patch.object(asm.json, "dump", paused_dump),
+    ):
+        cache = Path(folder)
+        resource = cache / "arm.dae"
+        resource.write_bytes(b"fixture")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(asm._mesh_cached, resource.name, cache, 100)
+            try:
+                assert started.wait(15)
+                second = asm._mesh_cached(resource.name, cache, 100)
+                assert second["full_faces"] == 12
+            finally:
+                release.set()
+            assert first.result() == second
+        entry, = cache.glob("*.json")
+        entry.write_bytes(b"{")
+        assert asm._mesh_cached(resource.name, cache, 100) == second
+        assert json.loads(entry.read_text("utf-8")) == second
+        assert not list(cache.glob("*.tmp"))
+
+
 def test_packed_robotcell():
     """打包模式（原 AmlDocument.aml 的标准 AML 版）：DAE 关节提取 + 真实网格 + 闭环。"""
     try:
@@ -157,24 +199,36 @@ def test_web_service():
     """服务级：demo 全链 + step + 下载。"""
     import requests
     import aml_assembly_web as web
-    base = "http://127.0.0.1:8767"
-    try:
-        requests.get(base + "/", timeout=1)
-    except Exception:                                          # noqa: BLE001
-        print("SKIP：:8767 未运行")
-        return
-    r = requests.post(base + "/api/demo", timeout=120).json()
-    assert r["ok"], r.get("errors")
-    sid = r["sid"]
-    assert r["summary"]["acceptance_ok"] is True
-    st = requests.post(f"{base}/api/step?sid={sid}",
-                       json={"targets": {"rb_j2_target": -300}, "steps": 200},
-                       timeout=60).json()
-    assert st["ok"] and st["state"]["seq"] >= 1
-    dl = requests.get(f"{base}/api/download?sid={sid}&name=io_test.st", timeout=30)
-    assert dl.status_code == 200 and b"PROGRAM IO_TEST" in dl.content
-    dl = requests.get(f"{base}/api/download?sid={sid}&name=scene.xml", timeout=30)
-    assert dl.status_code == 200 and b"<mujoco" in dl.content
+    from threading import Thread
+    from unittest.mock import patch
+
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        patch.object(web, "WORK_ROOT", folder),
+        patch.object(web, "SESSIONS", {}),
+        web.ThreadingHTTPServer(("127.0.0.1", 0), web.Handler) as server,
+        requests.Session() as session,
+    ):
+        session.trust_env = False
+        base = f"http://127.0.0.1:{server.server_port}"
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            r = session.post(base + "/api/demo", timeout=120).json()
+            assert r["ok"], r.get("errors")
+            sid = r["sid"]
+            assert r["summary"]["acceptance_ok"] is True
+            st = session.post(f"{base}/api/step?sid={sid}",
+                               json={"targets": {"rb_j2_target": -300}, "steps": 200},
+                               timeout=60).json()
+            assert st["ok"] and st["state"]["seq"] >= 1
+            dl = session.get(f"{base}/api/download?sid={sid}&name=io_test.st", timeout=30)
+            assert dl.status_code == 200 and b"PROGRAM IO_TEST" in dl.content
+            dl = session.get(f"{base}/api/download?sid={sid}&name=scene.xml", timeout=30)
+            assert dl.status_code == 200 and b"<mujoco" in dl.content
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def main() -> int:

@@ -30,6 +30,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -295,17 +296,23 @@ MESH_FACES_UI_TOTAL = 60000  # 前端载荷全局上限
 
 
 def _mesh_cached(rel, resource_root, cap):
-    """加载并降采样（stride 确定性）；磁盘缓存 key=uri+mtime+cap。返回 mesh 或 None。"""
+    """缓存由源文件路径、修改时间、大小和面数上限区分。返回网格或 None。"""
     import hashlib
     import trimesh
     path = os.path.join(resource_root, rel)
     if not os.path.isfile(path):
         return None
-    key = hashlib.sha1(f"{rel}|{os.path.getmtime(path):.0f}|{cap}".encode()).hexdigest()[:16]
+    stat = os.stat(path)
+    identity = (os.path.realpath(path), stat.st_mtime_ns, stat.st_size, cap)
+    key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:32]
     os.makedirs(MESH_CACHE, exist_ok=True)
     cf = os.path.join(MESH_CACHE, key + ".json")
-    if os.path.isfile(cf):
-        return json.load(open(cf, encoding="utf-8"))
+    try:
+        with open(cf, encoding="utf-8") as cached:
+            return json.load(cached)
+    except (FileNotFoundError, ValueError):
+        # A missing or interrupted cache entry can be rebuilt from the DAE.
+        pass
     try:
         m = trimesh.load(path, force="mesh")
     except Exception:                                         # noqa: BLE001
@@ -328,7 +335,22 @@ def _mesh_cached(rel, resource_root, cap):
             faces.append(idx)
         data = {"vertices": verts, "faces": faces,
                 "full_faces": int(len(m.faces))}
-    json.dump(data, open(cf, "w", encoding="utf-8"))
+    # Multiple components can reference one file. Never expose a partial JSON
+    # document to a concurrent reader, including one in another workbench.
+    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=MESH_CACHE,
+                                       suffix=".tmp", delete=False)
+    try:
+        with temp:
+            json.dump(data, temp)
+        try:
+            os.replace(temp.name, cf)
+        except PermissionError:
+            # Windows may still have the other worker's published file open.
+            if not os.path.isfile(cf):
+                raise
+    finally:
+        if os.path.exists(temp.name):
+            os.unlink(temp.name)
     return data
 
 
