@@ -89,7 +89,7 @@
 	</xs:complexType>
 	<xs:complexType name="CAEXObject">
 		<xs:annotation>
-			<xs:documentation>CAEX basis object derived from CAEXBasicObject, augmented by 
+			<xs:documentation>CAEX basis object derived from CAEXBasicObject, augmented by
 Name (required) and ID (optional).</xs:documentation>
 		</xs:annotation>
 		<xs:complexContent>

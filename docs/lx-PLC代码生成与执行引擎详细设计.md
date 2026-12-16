@@ -218,6 +218,14 @@ L3 在线验收   逐场景 run_deploy 部署 + scenario_<场景>.py 验收（�
 
 **场景覆盖度**：当前场景库为 motion3axis 单场景（三轴运动控制 CSP 完整栈，作为双链路联调基准）。其余运动场景（axis_osc / xy_pick / z_lift / mixed_lin_rot）与非运动场景（分拣/液位/交通/PID）均按决策移除，历史见 git；《运动控制代码生成方案》与 `tools/gen_scenarios.py` 生成器保留，场景可按需再生。prog_id 分配：motion3axis=1，新场景从 2 顺延。
 
+### 5.4 区分中途到位与任务终态
+
+2026-12-16 · [契约①与④结构 v1.1](RFC-终态反馈显式绑定.md)。当工艺要求“导轨前进、停留、再回原位”时，前进到位只需在过程中发生。回原位才是结束时必须满足的条件。PLCopen XML 的生成契约、变量位宽和地址映射沿用原规则。
+
+生成程序前，[完成条件检查](../src/agent/completion_contract.py) 核对任务完成条件、显式反馈终态区域和标为 `terminal` 的路径末点。若同一信号必须同时处于不相交的区间，先修订需求或计划。验收时仍从实际采样核对末点。
+
+[测试计划](../schemas/test_plan.schema.json) 可另行声明路点间耗时 `timing`、区间保持条件 `holds`、进入次数与持续时间 `visits`、两次指定事件首次发生的时间差 `event_timing`。这些检查由[计划执行器](../src/pipeline/test_plan_runtime.py)按采样记录执行。终态反馈的判定规则见 [仿真侧详细设计](csk-仿真环境与IO闭环详细设计.md) §7.1。
+
 ## 6. 与仿真侧的接口契约
 
 1. **同一份 PLCopen XML 喂两条链路**：链路 A 直接 `iec2c`；链路 B 过 xml2st → OpenPLC。xml2st 的"matiec 可编译子集"契约是两链路的共同底座；

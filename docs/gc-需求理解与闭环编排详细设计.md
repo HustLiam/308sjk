@@ -23,7 +23,7 @@
 | 总体方案模块 | 本侧职责 | 关键产物 | 状态 |
 |---|---|---|---|
 | ⓪ AutomationML 解析 | IEC 62714 AML → device_model.json（设备/IO/拓扑/运动学） | `src/agent/aml_parser.py` + CLI `tools/aml_parser.py` | ✅ 完成（`schemas/device_model.schema.json` **v1.1.0-draft.1**（2026-09-15 RFC：kinematics.axes 分层 limits/defaults + io 角色绑定，rel_d=rel_{a}_d 前置命名）+ 双示例：motion3axis_station + **plotter3axis_station（CAEX 3.0 全结构新参考样式**：InstanceHierarchy+三类类库、信号方向挂 PLC 通道、InternalLink=电气接线）；确定性解析 + io_list 预填契约测试 ×2） |
-| ① 需求理解模块 | 自然语言 → 结构化需求规格；**requirement_spec.json Schema 的定义权** | `requirement_spec.json` + JSON Schema | 🟨 Schema **v1.0.0-draft.3**（draft.2 + lx 收紧建议落实：range 完整落入有符号/无符号域之一），待 csk 评审后冻结；**模块 v0 已落地**（`src/agent/requirement.py`：LLM 模式 io_list 逐字锚定预填+修复回路 / 离线模板模式 / pending 澄清；绘图仪 spec 由 glm-5.3 一轮产出+人工介入点 1 修正后冻结 `examples/specs/plotter3axis.spec.json`）；LLM 多轮澄清未接 |
+| ① 需求理解模块 | 自然语言 → 结构化需求规格；**requirement_spec.json Schema 的定义权** | `requirement_spec.json` + JSON Schema | 契约①结构 **v1.1**，任务字段沿用 `1.0.0-draft.3`，历史量程约束见 §2；**模块 v0 已落地**（`src/agent/requirement.py`：LLM 模式 io_list 逐字锚定预填+修复回路 / 离线模板模式 / pending 澄清；绘图仪 spec 由 glm-5.3 一轮产出+人工介入点 1 修正后冻结 `examples/specs/plotter3axis.spec.json`）；LLM 多轮澄清未接 |
 | ②a/②b 的 LLM 生成本体 | PLCopen XML 生成器（在 lx 契约上）、失败归因分析 LLM | 生成器 Prompt 工程 + ST 模式库 | 🟨 生成器 v0 已实现（`src/agent/pipeline.py` + `patternlib.py` + `prompts/plcgen_skill.md`，种子=motion3axis+plotter3axis，xml2st+一致性双闸门回灌；client 流式降级支持万 token 长生成）；**绘图仪种子已落地**（`src/plc/plotter3axis.xml`：CSP 栈逐字复用 + INTERP_Z 笔轴 + 9 步绘图序列器 + 笔互锁，双闸门绿）；归因 LLM 未启动 |
 | 闭环编排器 | solve 循环、两个编译/校验短路、迭代记忆、终止与 best-effort、反馈包拼装与路由 | `orchestrator/` | 🟨 半环五闸门（`src/agent/orchestrator.py`：生成→xml2st→一致性→**scene（②b 产物自检 + R5 检查）**→部署可选→链路 B 验收可选；/status 观测仅记录不裁定；CLI `--aml/--request` 直通 ⓪→①；runs/plotter3axis_demo final 冻结）；仿真全环等 csk 接口 |
 | ②b 场景描述生成 | spec → **scene.spec.json（内嵌 io_map，契约 v1.1）**（csk 分支 f39debd 收窄：SceneSpec JSON 生成归 gc） | `src/agent/scene_gen.py` | ✅ **v1 契约对齐已落地**（确定性生成：组件注册表运行时加载 `contract/components.v*.json`；io_map 只含可绑物理通道（fb→pos/cmd→cmd，range SI 米制）；地址分配移交 csk build-mjcf；自检 V0~V4 含路由覆盖；编排器闸门2b 消费——**受阻项：csk master REGISTRY 缺 6 个 MJCF 类型，见看板共同议题**；LLM 布局创意后续仅限 pose/params） |
@@ -63,7 +63,7 @@ AutomationML(设备描述)              用户（自然语言）
 
 **requirement_spec.json（本侧拥有 Schema 定义权，冻结前需三方联签）**：
 
-> **落地状态**：草案 **v1.0.0-draft.3** 已实现——评审视图 `schemas/requirement_spec.schema.json`，
+> **历史实现**　草案 **v1.0.0-draft.3** 已实现，评审视图 `schemas/requirement_spec.schema.json`，
 > 运行权威 `src/agent/spec_validator.py`（两者同一 RFC 内同步修改），基准示例
 > `examples/specs/motion3axis.spec.json` + `examples/specs/plotter3axis.spec.json`
 >（io_list 各与其场景 XML 定位变量逐字对齐）。Schema 文件表达不了的语义规则：
@@ -97,6 +97,14 @@ AutomationML(设备描述)              用户（自然语言）
 2. 多轮澄清协议：规格回显 → 用户确认或修正 → 才进入生成阶段（**人工介入点 1/2**：环前确认、环后人工复核）；
 3. `acceptance` 每条准则必须带 `id / desc / type` 及类型专属字段，Schema 校验不过直接退回；
 4. 时间类阈值强制 ≥100ms（通信时序约束，写入 Schema 校验规则）。
+
+### 2.1 新生成的终态目标如何绑定反馈
+
+2026-12-16 · [契约①与④结构 v1.1](RFC-终态反馈显式绑定.md)。需求生成模板仍写入 `schema_version` 值 `1.0.0-draft.3`。读取旧文件时保留原值。
+
+用户只要求检查导轨终点时，需求 Agent 仅从当前 `io_list` 中选择导轨实际位置反馈。新生成或修订的 `region_containment` 必须列出 `signals`。不按资产名猜测反馈，也不给其他轴补零。缺少反馈时先核对已有接口，不能把命令输出当作实际位置。
+
+[需求规格 Schema](../schemas/requirement_spec.schema.json) 检查结构。[语义校验器](../src/agent/spec_validator.py) 再核对分量数量、声明的输入方向和 INT 类型。对同一信号的多项终态要求，程序将各自的容差区间与量程求交，若找不到共同整数值就退回修订。判定示例与旧版读取规则见 [仿真侧详细设计](csk-仿真环境与IO闭环详细设计.md) §7.1。
 
 ## 3. 生成智能体
 
@@ -297,7 +305,7 @@ io_map（契约 v1.1：scene.spec 内嵌 ioEntry / csk 契约③ io_map.json）-
 
 ## 9. 待办（按优先级）
 
-1. ~~requirement_spec JSON Schema 草案 + 三方评审冻结~~ → 草案 **v1.0.0-draft.3**（draft.2 + lx 收紧建议落实：range 完整落入有符号/无符号域之一），**评审冻结进行中**——lx ✅（建议已落实）/ 待 csk（RFC 流程，主方案 §8.3）；
+1. ~~requirement_spec JSON Schema 草案 + 三方评审冻结~~ → 草案 **v1.0.0-draft.3**（draft.2 + lx 收紧建议落实：range 完整落入有符号/无符号域之一），当时由 lx 提出建议并落实，待 csk 评审。2026-12-16 的兼容升级结果见 §2；
 2. ~~与仿真侧确认 acceptance 四类准则的最终字段结构（以 csk §7.1 为底稿）~~ → 字段已逐字对齐其 §7.1，待其评审确认（`check_at` 固定取 "end"，扩展走 RFC）；
 3. ~~PLC 生成器 v0：模式库整理 + Prompt 骨架 + xml2st 错误回喂通路联调~~ → 已完成（`src/agent/`：pipeline / patternlib / prompts；xml2st+一致性双闸门回灌；client 流式降级支持万 token 长生成；绘图仪种子已入 src/plc/）；
 4. ~~一致性检查器原型（可直接复用 lx 的 `xml2st.parse()`）~~ → 已完成（`src/agent/consistency_check.py`，R1 复用 xml2st.parse；R5 io_map 检查由 ②b 产物激活，2026-09-09 按契约 v1.1 改 ioEntry 子集覆盖语义）；

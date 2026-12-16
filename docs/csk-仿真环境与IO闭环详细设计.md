@@ -512,6 +512,27 @@ class SoftPLC:
 
 > 2026-10-19 实现增补（lx 按负责人指令联调）：`src/pipeline/scenario_mujoco.py` 绑定本轮 spec/SceneSpec/io_map，保存 trace/verdict/runtime.log。新版读取已校验的 LLM `test_plan.json`，由固定解释器按计划启动 MuJoCo、写控制输入、等待、采集全部映射信号并清理；保存 `execution.json`。按计划验证真实反馈路点、工艺状态及落笔线段偏差，不再固定八路点。计划不能写轴反馈或 PLC 输出；空 trace/缺信号/未知准则不得 PASS，事件判定区分升降沿。既有 canonical 四类结构不变；旧无计划调用保留兼容。运行与证据见《lx-完整XML生成闭环运行指南》。
 
+**2026-12-16 · [契约①与④结构 v1.1](RFC-终态反馈显式绑定.md)**
+
+`region_containment` 在任务结束时核对指定反馈。下面的仿真例子假设 `rail_fb` 是已声明的导轨实际位置输入，单位为计数。只检查这一轴时，即使其他轴仍有读数，也不会影响这个判据。
+
+```json
+{
+  "id": "AC5",
+  "desc": "结束时导轨位置在目标范围内",
+  "type": "region_containment",
+  "asset": "rail",
+  "signals": ["rail_fb"],
+  "region_center": [1200],
+  "tolerance": 2,
+  "check_at": "end"
+}
+```
+
+- `signals` 按顺序列出 1 至 64 个不重复的 INT 输入名。`region_center` 与它等长，目标须为有限数值，按对应反馈的工程量单位填写。`asset` 标识检查对象。
+- [判定器](../src/pipeline/mujoco_verdict.py)按名称读取末次采样。每个分量与对应目标的绝对偏差都不得超过同一个正容差。上例中的 1198 和 1202 均通过，1203 不通过。缺少指定反馈、读到布尔值或非有限值时该项失败。
+- 旧三维规格可省略 `signals`，继续按模拟量输入的轴标注和地址顺序读取。旧文件用单轴名充当 `asset` 且没有列出反馈时，需求校验会提示补齐绑定。下方 AC2 保留旧三维写法，供历史任务对照。
+
 需求理解模块输出的验收准则落成如下结构（与 SceneSpec 同一需求规格的两个视图）：
 
 ```json

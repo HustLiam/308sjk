@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/HustLiam/308sjk/schemas/requirement_spec.schema.json",
   "title": "requirement_spec",
-  "description": "契约①：自然语言需求 → 结构化需求规格（gc 拥有 Schema 定义权，权威说明见 docs/gc-需求理解与闭环编排详细设计.md §2）。acceptance 四类结构逐字对齐 csk 文档 §5.1（判定引擎权威）。版本 v1.0.0-draft.3：draft.2 基础上落实 lx 收紧建议——io_list INT 量程须完整落入有符号域 [-32768,32767] 或无符号域 [0,65535] 之一（单个 %QW 只能用一种符号解释承载；lx 位宽表）。三方评审联签后冻结为 1.0.0。",
+  "description": "契约① v1.1 由自然语言需求生成结构化需求规格，定义见 gc 详细设计 §2。契约④的终态反馈绑定见 csk 详细设计 §7.1 与 RFC-终态反馈显式绑定。保留旧任务的三维终态格式。INT 量程必须完整落入有符号域 [-32768,32767] 或无符号域 [0,65535] 之一，同一字地址只按一种符号解释。",
   "type": "object",
   "required": [
     "schema_version",
