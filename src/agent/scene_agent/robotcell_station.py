@@ -68,8 +68,8 @@ def _bounds(nodes, meshes):
 
 
 def _inspect(model_paths, aliases):
-    if not isinstance(model_paths, (list, tuple)) or len(model_paths) < 2:
-        raise AuthoringClarification('工位装配需要至少两份 DAE 入口。')
+    if not isinstance(model_paths, (list, tuple)) or not model_paths:
+        raise AuthoringClarification('工位装配需要至少一份 DAE 入口。')
     groups, devices = {}, []
     for index, source in enumerate(model_paths, 1):
         path = Path(source).resolve()

@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>运动预览 · RobotCell</title>
+<style>
+:root{font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;color:#162e3c;background:#f2f5f8;--accent:#006f69;--line:#dce5eb;--muted:#586f7e}
+*{box-sizing:border-box}body,h1,h2,p{margin:0}body{font-size:14px}button,select,textarea,input{font:inherit;color:inherit}
+button,select{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:white;padding:9px 15px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:550;white-space:nowrap;transition:background .15s}
+button:hover,select:hover{background:#f1f8f9;border-color:#b2cdcf}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #47c6c7;outline-offset:2px}
+button:disabled{opacity:.5;cursor:not-allowed}.primary{background:var(--accent);color:white;border-color:transparent}.primary:hover{background:#005b55}
+[hidden]{display:none!important}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex-shrink:0}
+header{background:white;border-bottom:1px solid var(--line)}main,.top{width:min(1220px,94vw);margin:auto}
+.top,.brand,.inline,.heading,.actions,.controls,.legend,.tools,.group,.switch,.status,.foot{display:flex;align-items:center;gap:10px}
+.top{height:58px}.brand{font-size:18px;letter-spacing:-.4px;font-weight:700}.logo{width:32px;height:32px;padding:4px;background:var(--accent);color:white;border-radius:9px}
+#station{border-left:1px solid var(--line);margin-left:9px;padding-left:18px;color:var(--muted)}.status{margin-left:auto;font-size:13px;color:var(--accent);gap:6px}.bad{color:#ac450c!important}
+.heading,.foot{justify-content:space-between}.heading{margin:20px 0 16px}h1{font-size:24px;line-height:1.4;letter-spacing:.4px}
+p{color:var(--muted);line-height:1.65}.heading p{margin-top:4px}
+.group{flex-wrap:wrap;gap:6px}.group button{font-size:13px;background:transparent;border-color:transparent;color:var(--muted);padding:8px 13px}
+.group button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #1a485615;border-color:var(--line);color:var(--accent)}
+#groups button[aria-current=true]{background:#ddf2ee;color:#005d56;border-color:#92d4c8}
+#groups button{padding:7px 10px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.card{background:white;border:1px solid #d6e1e8;border-radius:18px;overflow:hidden;box-shadow:0 6px 23px #17384408}
+#stage{height:clamp(325px,calc(100svh - 365px),680px);position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 38%,#fff,#edf4f7 76%,#e9f0f4);overflow:hidden}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#model{cursor:grab;touch-action:none;pointer-events:auto}#model:active{cursor:grabbing}#grid{mask-image:linear-gradient(transparent 12%,black 84%)}
+.readout{position:absolute;top:24px;left:26px;pointer-events:none;max-width:24%;text-shadow:0 1px 5px white}
+#phase{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}.readout h2{font-size:23px;margin:8px 0;display:flex;align-items:center;gap:9px}
+#axis{font-size:22px;color:#bd4d09}
+#motionState{margin-left:10px;color:#536d7a;font-size:13px}
+.readings{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:12px;align-items:end;
+  font-size:12px;font-variant-numeric:tabular-nums;color:#4a6373;white-space:nowrap}
+.readings span{display:grid;gap:2px}
+.readings strong,.readings output{font-size:16px;font-weight:650;color:#264858}
+.readings .increment{color:#b44906}.readings .position{color:#00655f}
+.readout .readings{width:clamp(218px,22vw,285px)}
+#hint{margin-top:10px;max-width:275px;color:#3e5968;line-height:1.65}
+.tools{position:absolute;right:18px;top:18px;gap:5px;flex-direction:column;align-items:flex-end}.tools button,.square{padding:9px}.tools button{background:#ffffffde;box-shadow:0 1px 3px #183c4410}
+#viewLabel{font-size:12px}
+.tools button:hover,.tools button[aria-pressed=true]{background:#dcf5f3;color:var(--accent)}
+.legend{position:absolute;bottom:16px;left:21px;background:#ffffffed;border-radius:9px;padding:8px 12px;color:#385264;font-size:12px;gap:17px;pointer-events:none}
+.legend span{display:flex;align-items:center;gap:6px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c)}
+.mouse{position:absolute;bottom:20px;right:23px;color:#526b7a;font-size:12px;pointer-events:none}
+.player{padding:14px 20px 16px;border-top:1px solid var(--line)}.controls{gap:13px}
+#play{width:40px;height:40px;border-radius:50%;padding:0;flex-shrink:0}#play svg{width:19px;height:19px;fill:currentColor}
+#restart{border:none;padding:6px}#time{font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap;color:#496471}
+#speed{font-size:13px;padding:6px 7px;border:0}#seek{accent-color:var(--accent);flex:1;min-width:30px;cursor:pointer;margin:0}
+.switch{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-top:12px}
+.switch button{gap:8px;font-size:13px;padding:11px 6px;border-color:transparent;background:#f2f5f8;color:#465f6e;position:relative}
+.switch b{font-size:15px}.switch button[aria-current=true]{border-color:#73c9bc;background:#e1f5f1;color:#005d56}
+.switch button:hover{background:#e5edee}.switch button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#variants,#questions{margin-top:14px}#variants button{font-size:13px;padding:8px 12px}#variants [aria-pressed=true]{border-color:var(--accent);background:#edf9f6;color:var(--accent)}
+#problem{padding:12px 20px;line-height:1.65;background:#fff4e5;color:#953f09}#problem button{margin-left:8px;font-size:13px;padding:5px 9px}
+.foot{padding:18px 0 22px}.foot p{font-size:13px;margin-top:3px}.foot strong{font-size:15px}.actions button{min-height:44px;padding:11px 20px}
+dialog{max-width:min(460px,94vw);padding:24px;border:0;border-radius:16px;color:inherit;box-shadow:0 20px 60px #112f4335}dialog::backdrop{background:#112c4166}
+dialog p,textarea{margin:10px 0}dialog .actions{justify-content:flex-end}textarea{display:block;width:100%;padding:12px;border-radius:9px;border:1px solid #b7c9d2;resize:vertical}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:#f2f7f9;padding:30px;text-align:center}
+@media(max-width:900px){.readout{left:16px;top:16px;max-width:26%}.readout h2,#axis{font-size:18px}#hint{font-size:13px}
+.switch{grid-template-columns:repeat(4,1fr)}.foot{align-items:flex-start;flex-direction:column}.actions{align-self:flex-end}}
+@media(max-width:670px){.top{height:50px}.brand{font-size:15px}.logo{width:26px;height:26px}#station{font-size:12px;margin:0;padding-left:7px}.status{font-size:11px}
+.heading{flex-direction:column;align-items:flex-start;margin:12px 0 10px;gap:8px}h1{font-size:20px}.heading p{font-size:13px}.group button{padding:6px 10px}
+.mouse{display:none}.legend{left:10px;bottom:9px;padding:5px 9px;gap:12px}
+.readout{left:12px;top:9px;max-width:calc(100% - 66px);background:#f4f9fbde;border-radius:7px;padding:4px 6px}.readout h2,#axis,#change{font-size:15px;display:inline;margin-right:4px}
+#hint{max-width:none;margin-top:2px;font-size:12px}#phase{display:none}.tools{top:10px;right:8px}.tools button{padding:7px}
+#stage{height:380px}#model,#grid,#marks{top:20px}#time{font-size:11px}.player{padding:10px}.controls{gap:6px}.switch{grid-template-columns:repeat(3,1fr);gap:6px}
+.switch button{font-size:12px;padding:9px 2px;gap:4px}.switch b{font-size:13px}#speed{width:57px;padding:6px 0}
+.actions{align-self:stretch}.actions button{padding:10px;flex:1}.foot{padding:12px 0}.foot p{font-size:12px}
+.switch button:first-child{grid-column:1/-1}#motionState{display:none}.heading p{font-size:12px}}
+body[data-workbench] header{display:none}body[data-workbench] main{width:calc(100% - 24px);max-width:1440px}
+body[data-workbench] .heading{margin:6px 0 10px}body[data-workbench] h1{font-size:18px}
+body[data-workbench] .heading p{font-size:13px;margin:2px 0 0}body[data-workbench] #stage{height:clamp(288px,calc(100svh - 294px),680px)}
+body[data-workbench] .player{padding:9px 16px}body[data-workbench] .switch{margin-top:7px}
+body[data-workbench] .foot{padding:11px 0}body[data-workbench] .actions button{padding:10px 13px}
+#basis{font-size:13px;margin-top:8px;color:#285663}#basis:empty{display:none}
+#evidenceActions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+#evidenceActions button{font-size:13px;padding:7px 10px}
+#evidenceActions button:first-child{color:#006f69;background:#f2fcfa;border-color:#a8d8d1}
+#evidenceActions span{color:#83500a}
+#assignment{min-width:0;padding:clamp(14px,2vw,26px);border-left:1px solid var(--line);display:flex;flex-direction:column;gap:16px}
+#assignment h2{font-size:19px}#assignment p,.pickHelp{font-size:13px}
+#assignment label{display:grid;gap:7px;font-weight:600}
+#assignment select,#assignment label{width:100%;min-width:0}#assignment select{padding:10px;font-weight:400}
+#assignment .actions{align-self:stretch;margin-top:auto;gap:8px}#applyEdit{flex:1}
+#partSteps{display:grid;grid-template-columns:auto 1fr auto;align-items:center;text-align:center}
+#partSteps button{font-size:13px;padding:7px 10px}#partIndex{color:var(--muted);font-size:13px}
+#partOwner{padding:10px 0 0;border-top:1px solid var(--line);color:#345468}
+#partStatus{min-height:21px;color:#79327a}
+#locateBar{padding:9px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.pickHelp{display:flex;align-items:center;gap:7px;color:#4a6373}
+.pickHelp:before{content:'';width:10px;height:10px;border-radius:3px;background:#bc329c}
+#partViews{display:flex;background:#eff4f7;border-radius:10px;padding:3px;gap:2px}
+#partViews button{font-size:13px;background:none;border-color:transparent;padding:6px 10px}
+#partViews button[aria-pressed=true]{background:white;border-color:#bfdbd8;color:var(--accent);box-shadow:0 1px 3px #0c514810}
+.editing .workarea{display:grid;grid-template-columns:minmax(0,1fr) clamp(284px,29%,352px)}
+.editing .modelPane{display:flex;flex-direction:column;min-width:0}
+.editing .heading,.editing .foot,.editing .readout,.editing .legend,.editing #player,.editing #wide,
+.editing #proposalButtons,.editing #questions,.editing #problem{display:none}
+body[data-workbench].editing main{padding:10px 0}
+body[data-workbench].editing #stage{height:clamp(350px,calc(100svh - 85px),760px);flex:1 0 auto}
+.editing #stage canvas{top:0}.editing .mouse{left:16px;bottom:11px;right:auto;color:#4a6373}
+@media(max-width:730px){
+  .editing .workarea{grid-template-columns:1fr}
+  body[data-workbench].editing #stage{height:clamp(220px,42svh,400px)}
+  #assignment{border-left:none;border-top:1px solid var(--line);gap:10px}
+  #assignment h2{font-size:17px}#assignment .actions button{padding:9px}
+  #locateBar{justify-content:center;padding:6px}#partViews button{padding:5px 8px}
+}
+#assign,#compareOwner{padding:8px 12px}
+#jointParameters{padding:7px 12px;color:var(--accent);font-size:13px;background:#f1faf8;border-color:#b9dcd6}
+#jointParameters:hover{background:#dff5ee}
+#parameterPanel{min-width:0;display:flex;flex-direction:column;gap:13px;padding:18px;border-left:1px solid var(--line)}
+#parameterPanel h2{font-size:18px}
+#parameterPanel p{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#parameterPanel .inline{justify-content:space-between;gap:6px;flex-wrap:wrap}
+#parameterPanel .actions{margin-top:auto;align-self:stretch;gap:8px}
+#parameterPanel button{padding:9px 11px;font-size:13px}
+#parameterPanel .quiet{background:transparent;color:var(--accent);border:0;padding:4px 3px;font-weight:550}
+#parameterPanel select,#parameterPanel input[type=number]{width:100%;min-width:0;border:1px solid #b8cbd4;border-radius:7px;padding:8px 9px;font-variant-numeric:tabular-nums}
+#parameterPanel select{font-size:14px}
+#parameterPanel select:disabled,#parameterPanel input:read-only:not([type=range]){background:#f2f5f7;color:#4c6473}
+#parameterPanel input[aria-invalid=true]{border-color:#c54714;background:#fff6f0}
+#paramFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#paramFields label{font-size:13px;color:#354f60;display:grid;gap:5px}
+#paramFields input{font-size:15px;color:#153744}
+#paramEvidence{font-size:12px;background:#eef4f7;color:#36596b;padding:4px 8px;border-radius:6px}
+#paramSource{margin-top:6px}
+#paramTrial{background:#edf8f6;border-radius:10px;padding:10px 12px;font-size:13px;color:#215751}
+#paramTrial .readings{gap:6px}
+#paramTrial .readings strong,#paramTrial .readings output{font-size:clamp(12px,1.18vw,16px)}
+#paramRoute{font-size:12px;font-variant-numeric:tabular-nums}
+#paramSeek{width:100%;cursor:pointer;accent-color:var(--accent);margin:8px 0 0}
+#paramTrial .extremes{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-variant-numeric:tabular-nums}
+#paramTrial .trialButtons{margin-top:7px}
+#parameterPanel #paramPlay{background:white;border-color:#bedfd9;color:var(--accent);padding:6px 10px}
+#paramError{color:#a13c0e}
+#paramSave{flex:1}
+body.tuning .workarea{grid-template-columns:minmax(0,1fr) clamp(315px,32%,385px)}
+body.tuning .legend{display:flex}
+body.tuning .mouse{display:none}
+body.tuning #stage{height:clamp(365px,calc(100svh - 48px),760px);flex:1 0 auto}
+@media(max-height:680px),(max-width:880px){
+  #parameterPanel{gap:9px;padding:13px}
+  #paramFields{gap:7px 10px}
+  #parameterPanel input[type=number],#parameterPanel select{padding:6px 8px}
+}
+@media(max-width:730px){
+  body.tuning .workarea{grid-template-columns:1fr}
+  body[data-workbench].tuning #stage,body.tuning #stage{height:clamp(215px,36svh,340px)}
+  #parameterPanel{border:0;border-top:1px solid var(--line)}
+  #jointParameters{padding:7px;font-size:12px}#jointParameters svg{display:none}
+}
+@media(max-width:455px){
+  #player .controls{flex-wrap:wrap}#player #seek{flex-basis:32%}#jointParameters{margin-left:auto}
+}
+#proposalButtons,#partsBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px}
+#partsBar select{max-width:50%}
+@media(max-width:920px){body[data-workbench] .heading{align-items:flex-start;flex-direction:column}
+body[data-workbench] #stage{height:380px}#basis{font-size:12px}#hint{line-height:1.5}
+body[data-workbench] .actions{flex-wrap:wrap}.mouse{display:none}}
+@media(max-width:670px){body[data-workbench] #stage{height:410px}body[data-workbench] .readout p{margin:2px 0}#hint{display:none}}
+body[data-workbench] #comment{width:min(460px,92vw)}
+#commentHelp{font-size:13px}
+#comment textarea{min-height:90px;line-height:1.6}
+@media(max-width:920px){
+  body[data-workbench]:not(.editing) #stage{height:clamp(262px,calc(100svh - 336px),440px)}
+  body[data-workbench] .switch button{font-size:12px;padding:8px 3px;gap:5px}
+  body[data-workbench] .heading{gap:6px}
+  body[data-workbench] .foot{padding:8px 0;gap:7px}
+  body[data-workbench] .foot .actions{align-self:stretch;gap:6px}
+  body[data-workbench] .foot .actions button{flex:1;min-height:40px;font-size:13px;padding:8px 5px}
+  body[data-workbench] .foot p{font-size:12px;line-height:1.4}
+  #evidenceActions button{padding:6px 8px;font-size:12px}
+}
+@media(max-width:670px){
+  #groups{gap:4px}#groups button{padding:5px 7px;font-size:12px}
+  #viewLabel:not([hidden]){font-size:11px}
+  #wide:has(#viewLabel:not([hidden])){flex-direction:column;gap:3px;padding:6px 4px}
+  body[data-workbench]:not(.editing) #stage{height:clamp(240px,calc(100svh - 355px),430px)}
+  body[data-workbench] .readout{max-width:calc(100% - 68px)}
+  body[data-workbench] #basis{line-height:1.4}
+  body[data-workbench] .switch{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body[data-workbench] .switch button:first-child{grid-column:auto}
+  body[data-workbench] .legend{font-size:11px;gap:8px}
+}
+@media(max-width:450px){
+  body[data-workbench] .switch{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body[data-workbench] .switch button:first-child{grid-column:1/-1}
+}
+@media(max-width:920px){
+  .readings{gap:7px}
+  .readings strong,.readings output{font-size:14px}
+}
+@media(max-width:670px){
+  .readout .readings{width:100%;min-width:min(196px,56vw);margin-top:3px}
+  .readings strong,.readings output{font-size:13px}
+}
+@media(max-width:460px){
+  .readings{gap:4px;font-size:11px}
+  .readout .readings strong{font-size:12px}
+}
+@media(max-height:665px) and (min-width:671px){
+  .readout{top:14px;max-width:28%}.readout h2{margin:5px 0}
+  #hint,#basis{font-size:12px;line-height:1.5;margin-top:7px}
+}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <div class="brand"><svg class="logo" viewBox="0 0 24 24"><path d="M3 21h12M6 21v-4l5-5-4-5m4-3h7v4h-7M9 17l6-5-5-6m9 2v3m-2 3v-3h4v3"/><circle cx="8" cy="5" r="3"/><circle cx="8" cy="17" r="2"/></svg>RobotCell</div>
+  <span id="station"></span>
+  <div class="status" id="health" role="status"></div>
+</div></header>
+<main>
+  <div class="heading">
+    <div><h1 id="title">确认整体运动</h1><p id="lead">看橙色关节动起来时，青色部件是否跟上，灰色部分是否静止。</p></div>
+    <div id="evidenceActions" hidden></div>
+    <nav id="groups" class="group" aria-label="选择设备"></nav>
+  </div>
+  <section class="card" aria-label="三维运动演示">
+    <div class="workarea">
+    <div class="modelPane">
+    <div id="locateBar" hidden>
+      <span class="pickHelp">紫色为所选零件 · 装配初态</span>
+      <div id="partViews" role="group" aria-label="查看零件位置">
+        <button data-view="context" aria-pressed="true">整机定位</button>
+        <button data-view="near" aria-pressed="false">放大局部</button>
+        <button data-view="alone" aria-pressed="false">只看零件</button>
+      </div>
+    </div>
+    <div id="stage">
+      <canvas id="grid" aria-hidden="true"></canvas>
+      <canvas id="model" aria-label="三维模型，可拖动旋转视角"></canvas>
+      <canvas id="marks" aria-hidden="true"></canvas>
+      <div class="readout">
+        <div><span id="phase"></span><span id="motionState"></span></div>
+        <h2><span id="axis"></span><span id="label"></span></h2>
+        <div class="readings" id="motionReadings" aria-live="off">
+          <span>初始<strong id="initialReading"></strong></span>
+          <span>增量<strong id="change" class="increment"></strong></span>
+          <span>当前<strong id="currentReading" class="position"></strong></span>
+        </div>
+        <p id="hint"></p>
+        <p id="basis"></p>
+      </div>
+      <div class="tools">
+        <button id="wide" title="切换整站全景" aria-label="切换整站全景" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M8 12h8m-4-4v8"/></svg><span id="viewLabel" hidden></span></button>
+        <button id="in" title="放大" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+        <button id="out" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="home" title="复位视角" aria-label="复位视角"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7M5 9v11h14V9m-9 11v-7h4v7"/></svg></button>
+      </div>
+      <div class="legend"><span><i style="--c:#fa842a"></i>主动关节</span><span><i style="--c:#15a599"></i>随动部件</span><span><i style="--c:#90a2b2"></i>保持不动</span></div>
+      <div class="mouse">拖动旋转视角　滚轮缩放</div>
+      <div id="loading">正在准备三维模型…</div>
+    </div>
+    </div>
+    <aside id="assignment" aria-labelledby="assignmentTitle" hidden>
+      <div><h2 id="assignmentTitle">改零件归属</h2>
+        <p>在模型上点选零件。被遮挡的零件可从列表选择，紫色会透过外壳显示。</p></div>
+      <label>零件<select id="component"></select></label>
+      <div id="partSteps">
+        <button id="prevPart">上一件</button><span id="partIndex"></span><button id="nextPart">下一件</button>
+      </div>
+      <p id="partOwner" aria-live="polite"></p>
+      <label>调整为<select id="owner" aria-label="运动归属"></select></label>
+      <p id="partStatus" role="status"></p>
+      <div class="actions"><button id="cancelEdit">取消</button><button id="applyEdit" class="primary">生成新版预览</button></div>
+    </aside>
+    <aside id="parameterPanel" aria-labelledby="parameterTitle" hidden>
+      <div class="inline"><h2 id="parameterTitle">关节参数</h2><span id="paramEvidence"></span></div>
+      <div>
+        <select id="parameterAxis" aria-label="选择运动轴"></select>
+        <p id="paramSource"></p>
+      </div>
+      <div id="paramFields">
+        <label><span id="paramMinLabel">下限</span><input type="number" step="any" required id="paramMin"></label>
+        <label><span id="paramMaxLabel">上限</span><input type="number" step="any" required id="paramMax"></label>
+        <label><span id="paramInitLabel">初始角度</span><input type="number" step="any" required id="paramInit"></label>
+        <label><span id="paramDeltaLabel">演示增量</span><input type="number" step="any" required id="paramDelta"></label>
+      </div>
+      <p id="paramHelp"></p>
+      <div id="paramTrial">
+        <div class="readings" aria-live="off">
+          <span>初始<strong id="paramInitial"></strong></span>
+          <span>增量<strong id="paramChange" class="increment"></strong></span>
+          <span>当前<output id="paramPosition" class="position" aria-live="off" aria-label="当前试动位置"></output></span>
+        </div>
+        <input type="range" id="paramSeek" step="any" aria-label="拖动试动位置">
+        <div class="extremes"><span id="paramLo"></span><span id="paramHi"></span></div>
+        <div class="inline trialButtons"><button id="paramPlay">试动一次</button><span id="paramRoute"></span><button id="paramHome" class="quiet">回到初态</button></div>
+      </div>
+      <p id="paramError" role="alert" hidden></p>
+      <div class="inline"><p id="paramNotice"></p><button id="paramReset" class="quiet">还原参数</button></div>
+      <div class="actions"><button id="paramCancel">取消</button><button id="paramSave" class="primary" disabled>生成新版预览</button></div>
+    </aside>
+    </div>
+    <div id="partsBar" hidden></div>
+    <div class="player" id="player">
+      <div class="controls">
+        <button class="primary" id="play" aria-label="暂停" title="暂停"><svg viewBox="0 0 24 24"><path id="playIcon" d="M6 5h3v14H6zM15 5h3v14h-3z"/></svg></button>
+        <button id="restart" aria-label="从头播放" title="从头播放"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/></svg></button>
+        <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度">
+        <output id="time"></output>
+        <select id="speed" aria-label="播放速度"><option value=".5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option></select>
+        <button id="jointParameters" hidden aria-controls="parameterPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>关节参数</button>
+      </div>
+      <div class="switch" id="clips" role="group" aria-label="连播或单轴重放"></div>
+      <div id="variants" class="group" hidden></div>
+    </div>
+    <div id="proposalButtons" hidden></div>
+    <div id="problem" role="alert" hidden></div>
+  </section>
+  <div id="questions" hidden></div>
+  <div class="foot">
+    <div aria-live="polite"><strong id="decisionTitle">只需确认一次整体运动</strong>
+      <p id="scope">安装关系和连接端口由系统检查。这里演示模型运动，不连接 PLC。</p></div>
+    <div class="actions">
+      <button id="assign" hidden>改零件归属</button>
+      <button id="issue">反馈问题</button>
+      <button id="approve" class="primary" disabled><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg><span id="confirmText">确认整体运动</span></button>
+    </div>
+  </div>
+</main>
+<dialog id="comment">
+  <h2>哪里动得不对？</h2>
+  <p id="context"></p>
+  <textarea id="note" aria-label="问题说明" rows="4" placeholder="例如，底座转了，但上面的手臂没跟着转。"></textarea>
+  <p id="commentHelp">反馈文件可在工作台的“按文字调整”中读取，再生成新版。</p>
+  <div class="actions"><button id="close">取消</button><button id="agentProposal" hidden>按现有资料提案</button><button id="report" disabled class="primary">下载反馈</button></div>
+</dialog>
+<script type="application/json" id="payload">__REVIEW_DATA__</script>
+<script>
+'use strict';
+__VIEWER_JS__
+__PLAYER_JS__
+__PARAMETERS_JS__
+</script>
+</body>
+</html>

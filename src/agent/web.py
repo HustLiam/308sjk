@@ -76,7 +76,7 @@ class SVGWorkbench:
                 def author(control):
                     from .client import BigModelClient
                     from .scene_agent.author import SceneGenerationAgent
-                    if not get_api_key():raise SceneWebError('尚未配置模型；可先加载分拣线参考示例。')
+                    if not get_api_key():raise SceneWebError('尚未配置模型，可使用本地规则或手动调整。')
                     client=BigModelClient(get_api_key());client.control=control
                     return SceneGenerationAgent(client)
                 self._device_scenes=SceneWorkbench(self.root/'device-scenes',author_factory=author)
@@ -1267,14 +1267,31 @@ def make_server(workbench, port=8765):
             try:
                 self._check_host()
                 parsed = urlsplit(self.path)
-                if parsed.path in ("/", "/app.js", "/style.css", "/scene_view.js", "/device_scene.js", "/device_scene.css", "/device_tree.js", "/device_scene_i18n.js", "/joint_preview.js"):
+                if parsed.path=="/handoff_authoring.js":
+                    self._send(200,(UI_DIR/'handoff_authoring.js').read_bytes(),"text/javascript; charset=utf-8")
+                elif parsed.path in ("/", "/app.js", "/style.css", "/scene_view.js", "/device_scene.js", "/device_scene.css", "/device_tree.js", "/device_scene_i18n.js", "/joint_preview.js", "/step_authoring.js", "/design_intake.js"):
                     filename = "index.html" if parsed.path=="/" else parsed.path[1:]
-                    content_type = {"index.html":"text/html", "app.js":"text/javascript", "scene_view.js":"text/javascript", "device_scene.js":"text/javascript", "device_tree.js":"text/javascript", "device_scene_i18n.js":"text/javascript", "joint_preview.js":"text/javascript", "style.css":"text/css", "device_scene.css":"text/css"}[filename]
+                    content_type = {"index.html":"text/html", "app.js":"text/javascript", "scene_view.js":"text/javascript", "device_scene.js":"text/javascript", "device_tree.js":"text/javascript", "device_scene_i18n.js":"text/javascript", "joint_preview.js":"text/javascript", "style.css":"text/css", "device_scene.css":"text/css", "step_authoring.js":"text/javascript", "design_intake.js":"text/javascript"}[filename]
                     self._send(200, (UI_DIR/filename).read_bytes(), content_type+"; charset=utf-8")
                 elif parsed.path=="/api/config":
                     self._send(200, workbench.config())
                 elif parsed.path=="/api/device-scenes":
                     self._send(200,workbench.device_scenes().listing())
+                elif parsed.path in ('/api/device-scene/dae-state','/api/device-scene/dae-page','/api/device-scene/dae-file'):
+                    from .scene_agent import handoff_workbench
+                    query=parse_qs(parsed.query)
+                    scenes=workbench.device_scenes()
+                    if parsed.path.endswith('dae-state'):
+                        self._send(200,handoff_workbench.state(scenes,query.get('id',[''])[0]))
+                    else:
+                        content,name=handoff_workbench.artifact(scenes,query,page=parsed.path.endswith('dae-page'))
+                        self._send(200,content,'application/octet-stream' if name else 'text/html; charset=utf-8',
+                                   attachment=name)
+                elif parsed.path=='/api/device-scene/design-intake':
+                    from .scene_agent import design_intake
+
+                    batch=parse_qs(parsed.query).get('batch',[''])[0]
+                    self._send(200,design_intake.state(workbench.device_scenes().root,batch))
                 elif parsed.path in ('/api/device-scene/state','/api/device-scene/view'):
                     query=parse_qs(parsed.query);ident=query.get('task',[''])[0];scenes=workbench.device_scenes()
                     self._send(200,scenes.geometry(ident) if parsed.path.endswith('/view') else
@@ -1354,6 +1371,48 @@ def make_server(workbench, port=8765):
 
         def do_POST(self):
             try:
+                parsed=urlsplit(self.path)
+                route=parsed.path
+                if route=='/api/device-scene/design-intake-file':
+                    from .scene_agent import design_intake
+
+                    self._check_host()
+                    lengths=self.headers.get_all('Content-Length',[])
+                    valid_length=(len(lengths)==1 and not self.headers.get('Transfer-Encoding')
+                                  and lengths[0].isascii() and lengths[0].isdigit())
+                    rejection=None
+                    if not secrets.compare_digest(self.headers.get('X-Agent-Token',''),workbench.token):
+                        rejection=WorkbenchError('页面连接已过期，请刷新',403)
+                    elif self.headers.get_content_type()!='application/octet-stream':
+                        rejection=WorkbenchError('请上传附件原始字节',415)
+                    if rejection:
+                        # On Windows a close with unread bytes can reset the response.
+                        # Drain only short, well-framed bodies. Never stage rejected uploads.
+                        if valid_length and len(lengths[0])<=5 and int(lengths[0])<=65536:
+                            old_timeout=self.connection.gettimeout()
+                            try:
+                                self.connection.settimeout(.5)
+                                self.rfile.read(int(lengths[0]))
+                            except OSError:
+                                pass
+                            finally:
+                                self.connection.settimeout(old_timeout)
+                        raise rejection
+                    if not valid_length:
+                        raise WorkbenchError('缺少有效的附件长度')
+                    length=int(lengths[0])
+                    if length>design_intake.FILE_LIMIT:
+                        raise WorkbenchError('每份附件不得超过 256 MiB',413)
+                    query=parse_qs(parsed.query)
+                    batch=query.get('batch',[''])[0];index=int(query.get('index',['-1'])[0])
+                    old_timeout=self.connection.gettimeout()
+                    self.connection.settimeout(30)
+                    try:
+                        result=design_intake.upload(workbench.device_scenes().root,batch,index,length,self.rfile)
+                    finally:
+                        self.connection.settimeout(old_timeout)
+                    self._send(200,result)
+                    return
                 # 先读取受大小限制的请求体，再验证令牌；拒绝请求时不能带着未读数据
                 # 关闭 socket，否则 Windows 可能发送 RST，客户端收不到应有的403。
                 length = int(self.headers.get("Content-Length", "0"))
@@ -1368,15 +1427,27 @@ def make_server(workbench, port=8765):
                 data = json.loads(payload)
                 if not isinstance(data, dict):
                     raise WorkbenchError("请求必须是对象")
-                route = urlsplit(self.path).path
                 if route.startswith('/api/device-scene/'):
                     scenes=workbench.device_scenes();action=route.rsplit('/',1)[-1]
                     if action=='create':result=scenes.create(data)
+                    elif action in ('dae-start','dae-revise','dae-confirm'):
+                        from .scene_agent import handoff_workbench
+                        result=handoff_workbench.submit(scenes,action,data)
                     elif action=='upload':result=scenes.upload(data)
+                    elif action=='design-intake':
+                        from .scene_agent import design_intake
+
+                        result=design_intake.inspect(scenes.root,data)
                     elif action=='import-package':result=scenes.import_package(data)
                     elif action=='prepare-station':result=scenes.prepare_station(data)
                     elif action=='confirm-station-layout':result=scenes.confirm_station_layout(data)
                     elif action=='recheck-station-motion':result=scenes.recheck_station_motion(data)
+                    elif action in ('prepare-step','preview-step-joints','review-step-feedback','confirm-step-dae',
+                                    'revise-step-dae','check-step-io','assemble-step-aml'):
+                        from .scene_agent import step_workbench
+
+                        name=action.replace('-','_')
+                        result=getattr(step_workbench,name)(scenes,data)
                     elif action=='prepare-robotcell':result=scenes.prepare_robotcell(data)
                     elif action=='verify-robotcell':result=scenes.verify_robotcell(data)
                     elif action=='robotcell-motion':result=scenes.robotcell_motion(data)

@@ -1,0 +1,41 @@
+{
+  "source_digest": "b3e8ce14dd3dc3ed483a6c3659354aac0f334bd220ff1d332a30693240766f28",
+  "devices": [
+    {
+      "id": "f3947a31-952f-5d1e-8bd1-5de9438bdb54",
+      "name": "010RB_100_KR240R2700prime_",
+      "role": "robot",
+      "role_path": "AutomationMLDMIRoleClassLib/DiscManufacturingEquipment/Robot"
+    },
+    {
+      "id": "bb7e6174-1584-5b5b-bb72-aebb8a7f41ec",
+      "name": "010RB_100",
+      "role": "controller",
+      "role_path": "AutomationMLExtendedRoleClassLib/Clamp"
+    },
+    {
+      "id": "c46c0bea-a388-5d31-be73-332fe73c62c6",
+      "name": "010GES191",
+      "role": "rail",
+      "role_path": "AutomationMLDMIRoleClassLib/DiscManufacturingEquipment/Machine"
+    },
+    {
+      "id": "abe17ff5-0f56-5e1e-b53b-ebc8ae353bac",
+      "name": "010GRF141",
+      "role": "gripper",
+      "role_path": "AutomationMLExtendedRoleClassLib/Clamp"
+    },
+    {
+      "id": "a6753960-cf60-58b8-8fec-7d819d58c225",
+      "name": "T510198_7",
+      "role": "resource",
+      "role_path": "AutomationMLBaseRoleClassLib/AutomationMLBaseRole/Resource"
+    },
+    {
+      "id": "4ba9bda2-e124-548e-88f1-58fa7c4cff96",
+      "name": "010ABS100",
+      "role": "clamp",
+      "role_path": "AutomationMLExtendedRoleClassLib/Clamp"
+    }
+  ]
+}
