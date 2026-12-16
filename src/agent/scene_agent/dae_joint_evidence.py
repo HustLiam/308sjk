@@ -5,7 +5,7 @@ proposed joint axes and origins are converted into the parent link frame.
 Neither circular outlines nor the CAD pose establish limits or calibration.
 """
 from collections import Counter, defaultdict
-from itertools import combinations
+from itertools import combinations, islice
 import re
 
 import numpy as np
@@ -122,25 +122,109 @@ def _extend(item, lo, hi):
 
 
 def _coaxial(first, second):
-    axis = np.asarray(first['axis'])
-    offset = np.asarray(second['center_m']) - first['center_m']
-    radius = min(first['radius_m'], second['radius_m'])
-    return abs(axis @ second['axis']) >= .99999 and np.linalg.norm(np.cross(axis, offset)) <= .02 * radius
+    # Dense assemblies can test hundreds of thousands of ring pairs. Avoid
+    # allocating a NumPy array per vector in this inner loop.
+    x, y, z = first['axis']
+    a, b, c = second['axis']
+    if abs(x*a + y*b + z*c) < .99999:
+        return False
+    px, py, pz = first['center_m']
+    qx, qy, qz = second['center_m']
+    u, v, w = qx-px, qy-py, qz-pz
+    distance_sq = (y*w - z*v)**2 + (z*u - x*w)**2 + (x*v - y*u)**2
+    return distance_sq <= (.02 * min(first['radius_m'], second['radius_m']))**2
 
 
-def _matching_ring(parent, child):
-    """Require co-axial outlines and spatially adjacent components."""
+def _ring_contacts(parent, child):
+    """Yield nearby, co-axial outlines. Gap is between boxes, not physical clearance."""
     if not parent['rings'] or not child['rings']:
-        return None
+        return
     lo, hi = np.asarray(parent['bounds_m'])
     a, b = np.asarray(child['bounds_m'])
-    gap = np.linalg.norm(np.maximum(0, np.maximum(a - hi, lo - b)))
+    gap = float(np.linalg.norm(np.maximum(0, np.maximum(a - hi, lo - b))))
     for ring in parent['rings']:
         for other in child['rings']:
             radius = min(ring['radius_m'], other['radius_m'])
             if gap <= .3 * radius and _coaxial(ring, other):
-                return ring
-    return None
+                yield ring, other, gap
+
+
+def _matching_ring(parent, child):
+    """Keep deterministic local proposals independent of the Agent's pair budget."""
+    return next((ring for ring, _, _ in _ring_contacts(parent, child)), None)
+
+
+_MAX_NEIGHBOURS = 20000
+_MAX_AXIS_PAIRS = 256
+
+
+def _nearby(parts):
+    """Sweep padded bounds in the direction of largest spread, not all N² pairs."""
+    bounds = np.asarray([part['bounds_m'] for part in parts])
+    dim = int(np.ptp(bounds.mean(axis=1), axis=0).argmax())
+    pad = np.array([max(r['radius_m'] for r in p['rings']) for p in parts]) * .15
+    lo = bounds[:, 0, dim] - pad
+    hi = bounds[:, 1, dim] + pad
+    order = np.argsort(lo, kind='stable')
+    starts = lo[order]
+    ends = np.searchsorted(starts, hi[order], side='right')
+    for k, i in enumerate(order):
+        for j in order[k+1:ends[k]]:
+            yield (i, j) if i < j else (j, i)
+
+
+def _contacts(parts, neighbours):
+    for i, j in sorted(neighbours):
+        for left, right, gap in _ring_contacts(parts[i], parts[j]):
+            # Check both directions for nearly-parallel rings far apart.
+            if _coaxial(right, left):
+                yield i, j, left, right, gap
+
+
+def _axis_pairs(nodes):
+    """Unoriented geometric evidence, including bearings and fixed interfaces.
+
+    Return both endpoints in document order. A line can support several pairs
+    and a pair can share more than one line. No part name is used as evidence.
+    """
+    parts = [p for p in nodes.values() if p['has_geometry'] and p['rings']]
+    if len(parts) < 2:
+        return [], False
+    neighbours = list(islice(_nearby(parts), _MAX_NEIGHBOURS + 1))
+    truncated = len(neighbours) > _MAX_NEIGHBOURS
+    if truncated:
+        neighbours.pop()
+    pairs, lines, seen = [], [], set()
+    for i, j, left, right, gap in _contacts(parts, neighbours):
+        a, b = parts[i], parts[j]
+        axis = np.asarray(left['axis'], dtype=float)
+        other = np.asarray(right['axis'])
+        axis = axis + np.sign(axis @ other) * other
+        axis /= np.linalg.norm(axis)
+        axis *= np.sign(axis[np.argmax(abs(axis))])
+        radius = min(left['radius_m'], right['radius_m'])
+        origin = (np.asarray(left['center_m']) + right['center_m']) / 2
+        # Prefer an authored reference on the line, preserving the fitted axis.
+        for node in (b, a):
+            offset = np.asarray(node['position_m']) - origin
+            if np.linalg.norm(np.cross(offset, axis)) < 1e-6:
+                origin += axis * (axis @ offset)
+                break
+        ring = dict(axis=axis.tolist(), center_m=origin.tolist(), radius_m=radius)
+        index = next((k for k, ref in enumerate(lines) if _coaxial(ref, ring) and _coaxial(ring, ref)), None)
+        if index is None:
+            index = len(lines)
+            lines.append(ring)
+        if (i, j, index) in seen:
+            continue
+        if len(pairs) == _MAX_AXIS_PAIRS:
+            truncated = True
+            break
+        seen.add((i, j, index))
+        pairs.append(dict(id=f'A{len(pairs)+1}', line_id=f'L{index+1}', a=a['id'], b=b['id'],
+                          origin_m=ring['center_m'], axis=ring['axis'], gap_m=gap, radius_m=radius,
+                          nested=a['parent'] == b['id'] or b['parent'] == a['id']))
+    return pairs, truncated
 
 
 _BASE = re.compile(r'^(?:fixed[ _-]?)?(?:base(?:[ _-]?link)?|ground|link[ _-]?0|(?:固定|J0?1)?(?:基座|底座|机座))$', re.I)
@@ -278,6 +362,8 @@ def collect_evidence(source, root):
         nodes = _inventory(scene, reader, cache)
         reserved = resources.document(resources.root / scene['0']['source_file'])[1]
         rows, basis = _trial_chain(device, nodes, reserved)
-        result.append(dict(device=device, nodes=list(nodes.values()), proposals=rows, basis=basis))
+        pairs, truncated = _axis_pairs(nodes)
+        result.append(dict(device=device, nodes=list(nodes.values()), proposals=rows, basis=basis,
+                           axis_pairs=pairs, axis_pairs_truncated=truncated))
     resources.verify()
     return result

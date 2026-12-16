@@ -57,6 +57,7 @@ def test_new_step_to_reviewed_package_and_simulation_io(bench, tmp_path, monkeyp
     path = write_fixture(tmp_path / 'ST_010.step')
     scan = run(bench, 'step', station='ST010', up_axis='Z', path=str(path))
     assert scan['phase'] == 'grouping', scan['message']
+    assert 'last_agent' not in scan
     step = scan['step']
     assert not step['reference'] and step['report']['parts'] == 8
     root = bench.root / 'dae-authoring'
@@ -81,6 +82,8 @@ def test_new_step_to_reviewed_package_and_simulation_io(bench, tmp_path, monkeyp
     assert task['phase'] == 'pending', task['message']
     with pytest.raises(SceneWebError):
         run(bench, 'io', task)
+    trace = task['versions'][0]['agent']
+    assert trace == task['last_agent'] and trace['revision'] == 1
     directory = root / task['id'] / '1'
     review = read_json(directory / 'review.json')
     decisions = dict(mode='motion_overview', accepted=True, proposal_digest=review['proposal_digest'],
@@ -89,6 +92,7 @@ def test_new_step_to_reviewed_package_and_simulation_io(bench, tmp_path, monkeyp
     assert task['phase'] == 'confirmed', task['message']
     task = run(bench, 'io', task)
     assert task['phase'] == 'io', task['message']
+    assert 'last_agent' not in task and task['versions'][0]['agent'] == trace
     io = task['versions'][0]['io']
     assert not io['gripper'] and len(io['points']) == 2
     addresses = {p['name']: p['address'] for p in io['points']}
@@ -98,6 +102,7 @@ def test_new_step_to_reviewed_package_and_simulation_io(bench, tmp_path, monkeyp
     addresses[io['points'][0]['name']] = '%QW9'
     done = run(bench, 'aml', task, io_digest=io['digest'], addresses=addresses)
     assert done['phase'] == 'published', done['message']
+    assert 'last_agent' not in done and done['versions'][0]['agent'] == trace
     version = done['versions'][0]
     assert version['aml']['report']['axes'] == 1
     for link in version['downloads']:
@@ -115,6 +120,7 @@ def test_new_step_to_reviewed_package_and_simulation_io(bench, tmp_path, monkeyp
     for _ in range(2):
         installed = run(bench, 'install', done, aml_sha256=version['aml']['report']['aml_sha256'])
         assert installed['phase'] == 'published', installed['message']
+        assert 'last_agent' not in installed and installed['versions'][0]['agent'] == trace
         assert Path(installed['versions'][0]['aml']['installed']['path']).is_file()
     assert len(list((tmp_path / 'scenes').glob('*/device.binding.json'))) == 1
     next(directory.glob('accepted-*/handoff.zip')).write_bytes(b'changed')

@@ -316,13 +316,17 @@ body:has(#workflow-panel-3:not([hidden]))>header h1{font-size:22px;margin:0}
 #ds-dae #ds-dae-guidance{font-size:12px;margin-top:-5px}
 #ds-dae-model{margin:12px 0;padding:10px 12px;background:#f1f8f8;border-radius:8px;color:#425f6c;font-size:12px}
 #ds-dae-agent-notice{flex:1 1 310px;line-height:1.55}
+#ds-dae.is-supply #ds-dae-neutral{display:none}
+#ds-dae #ds-dae-neutral{font-size:12px;padding:7px 10px;color:#006d71;border-color:#aed9d6}
 #ds-dae #ds-dae-agent-label{display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink);font-size:12px}
 #ds-dae-agent-place:empty{display:none}
 #ds-dae-agent-place:not(:empty){display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 460px;color:#425f6c;font-size:12px}
 #ds-dae-agent-label input{width:auto;margin:0;accent-color:var(--teal)}
 #ds-dae-info,#ds-dae-alert{padding:7px 18px;overflow-wrap:anywhere;line-height:1.55;font-size:13px}
-#ds-dae-info:not(:has(#ds-dae-status:not([hidden]),#ds-dae-change:not([hidden]))) {display:none}
+#ds-dae-info:not(:has(#ds-dae-status:not([hidden]),#ds-dae-change:not([hidden]),#ds-dae-agent-run:not([hidden]))) {display:none}
 #ds-dae-status{color:#176662}
+#ds-dae-agent-run{color:#155763;font-size:12px;font-weight:600}
+#ds-dae-agent-run.unused{color:#984d1d}
 #ds-dae-status.needs_input,#ds-dae-status.failed,#ds-dae-alert{background:#fff2e4;color:#984d1d}
 #ds-dae-alert button{margin-left:10px}
 #ds-dae.is-working #ds-dae-status::before{display:inline-block;content:"";margin-right:8px;width:11px;height:11px;border-radius:50%;border:2px solid #acd4cf;border-top-color:#176662;vertical-align:middle;animation:dae-busy 1s linear infinite}

@@ -349,6 +349,7 @@
   <div id="ds-dae-info" class="dae-row">
     <div id="ds-dae-info-text">
       <div id="ds-dae-status" role="status" hidden></div>
+      <div id="ds-dae-agent-run" role="status" hidden></div>
       <div id="ds-dae-change" hidden></div>
     </div>
     <nav id="ds-dae-downloads" class="dae-row" aria-label="下载已生成的文件" hidden></nav>
@@ -421,8 +422,9 @@
     <p class="dae-lead">从静态 DAE 补全运动关系</p>
     <p>提供一份按零件分开的静态 DAE，或 A 交付的装配包。先看整机运动，再确认或调整。</p>
     <div id="ds-dae-model" class="dae-row">
-      <label id="ds-dae-agent-label" title="允许向已配置模型发送节点、几何与位姿摘要、需求及复验结果"><input id="ds-dae-agent" type="checkbox" checked aria-describedby="ds-dae-agent-notice"> 允许 Agent 辅助</label>
-      <span id="ds-dae-agent-notice">默认开启。生成提案时会将需求、节点、几何与位姿摘要及复验结果发送给已配置的模型。取消勾选即可仅在本地分析。</span>
+      <label id="ds-dae-agent-label" title="允许向已配置模型发送节点、几何与位姿摘要、需求及复验结果"><input id="ds-dae-agent" type="checkbox" checked aria-describedby="ds-dae-agent-notice"> 由 Agent 规划运动</label>
+      <span id="ds-dae-agent-notice">默认开启。模型根据需求、节点、几何与位姿摘要规划运动链，再核对 MuJoCo 试动结果。取消勾选仅在本地分析。</span>
+      <button type="button" id="ds-dae-neutral" title="使用只有零件编号的静态 DAE，带入下方运动要求">试试匿名机械臂</button>
     </div>
     <div class="dae-examples">
       <button type="button" id="ds-dae-linkage">

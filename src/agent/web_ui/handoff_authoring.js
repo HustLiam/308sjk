@@ -2,6 +2,7 @@
 
 const isStaticDaeSource = path => /\.dae$|(?:^|[/\\])index\.json$/i.test(path);
 const motionExamples = {
+  neutral:'匿名机械臂 · 仅有零件编号',
   linkage:'静态机械臂 DAE', static:'静态转盘', st010:'ST010 · A 的完整工位', rail:'ST010 导轨练习'
 };
 
@@ -47,7 +48,7 @@ class DaeAuthoring {
       }
     };
     for (const example of Object.keys(motionExamples)) $(example).onclick = () => this.begin({
-      example,request:example==='linkage' ? $('request').value.trim() : ''
+      example,request:['linkage','neutral'].includes(example) ? $('request').value.trim() : ''
     });
     $('form').onsubmit = event => {
       event.preventDefault();
@@ -143,6 +144,7 @@ class DaeAuthoring {
     this.readRetries = 0;
     clearTimeout(this.timer);
     this.stopClock();
+    this.showAgentRun();
     this.state = this.version = null;
     if (keepPreview) return;
     this.returnPreview = this.frame = null;
@@ -265,6 +267,29 @@ class DaeAuthoring {
     box.textContent = message;
   }
 
+  showAgentRun(run, version) {
+    const line = this.$('agent-run');
+    line.hidden = !run;
+    line.textContent = '';
+    if (!run) return;
+    // A rejected request can leave the last successful preview on screen.
+    // Only the operation record can tell us whether the model was called.
+    const current = this.state.last_agent === run;
+    const retained = current && version && run.revision == null;
+    const local = run.status === 'local';
+    const stages = run.stages || [];
+    const model = run.model ? '（' + run.model + '）' : '';
+    const trace = stages.map(s => s.stage + (s.ok ? '' : '（无有效回复）')).join(' → ');
+    const prefix = current ? '本次' : '第 ' + version.revision + ' 版';
+    let result;
+    if (local) result = '仅本地处理，未调用 Agent';
+    else if (run.applied) result = '已采用 Agent 结果' + model;
+    else result = stages.length ? '已请求 Agent' + model + '，未采用结果' : '没有模型调用记录';
+    if (retained) result += '，仍显示第 ' + version.revision + ' 版';
+    line.className = retained || (!local && !run.applied) ? 'unused' : '';
+    line.textContent = prefix + result + '。' + trace;
+  }
+
   lock(busy) {
     this.busy = busy;
     this.flow?.lock(busy);
@@ -303,6 +328,8 @@ class DaeAuthoring {
     if (!polling) {
       this.lock(true);
       this.alert('');
+      this.showAgentRun();
+      $('change').hidden = true;
       $('status').hidden = false;
       $('status').textContent = '正在读取运动任务…';
       $('status').className = '';
@@ -343,6 +370,7 @@ class DaeAuthoring {
         if (state.phase === 'needs_input' && !this.version.static) this.showEdit(true);
         else if (state.phase !== 'needs_input') $('feedback').value = '';
       } else {
+        this.showAgentRun(state.last_agent);
         $('setup').hidden = false;
         $('reset').hidden = !!this.returnPreview;
         this.flow?.failed(state);
@@ -388,8 +416,11 @@ class DaeAuthoring {
     $('agent-place').append($('agent-label'),$('agent-notice'));
     $('model').hidden = true;
     $('edit-open').hidden = $('agent-place').hidden = !latest;
-    $('change').textContent = version.summary;
-    $('change').title = version.summary;
+    const attempt = latest && state.last_agent;
+    this.showAgentRun(attempt || version.agent,version);
+    $('change').hidden = !!attempt && attempt.revision == null;
+    $('change').textContent = $('change').hidden ? '' : version.summary;
+    $('change').title = $('change').textContent;
     $('status').className = latest ? state.phase : '';
     $('status').textContent = latest ? state.message : '正在回看历史版本。请回到最新版再修改或确认。';
     $('status').hidden = !$('status').textContent;

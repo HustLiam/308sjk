@@ -235,7 +235,7 @@ def _kinematics(devices, scenes, ports, pairs):
     return model, {k: model.body(v).id for k, v in names.items()}, drivers, port_links
 
 
-def verify_motion(folder):
+def verify_motion(folder, *, child_changes=None):
     """Rebuild only from published inputs. Each measured test starts at the same bind pose."""
     import mujoco
 
@@ -319,6 +319,10 @@ def verify_motion(folder):
         data.qpos[:] = model.qpos0
         for body, restored in measure().items():
             _check_pose(before[body], restored, f'{ident} 复位 {body}')
+        if child_changes is not None:
+            # The active link need not be included in the independent observations.
+            # Keep its measured motion separate from the published handoff report.
+            child_changes[ident] = _error(before[item], after[item])
         results.append(dict(id=ident, passed=True, device=device, joint=key[1], unit=j['unit'],
                             q_init=j['q_init'], target=target, measurements=measurements,
                             fixed_pair_errors=port_errors, returned_to_initial=True))

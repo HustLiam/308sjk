@@ -115,6 +115,69 @@ def test_motion_start_requires_static_dae_and_defaults_to_assisted_with_local_op
       panel.open();
       assert.equal($('agent').checked,true);
       assert.equal(requests.length,3);
+      $('request').value='法兰随腕部运动';
+      $('neutral').onclick();
+      await new Promise(setImmediate);
+      assert.equal(requests[3].data.example,'neutral');
+      assert.equal(requests[3].data.request,'法兰随腕部运动');
+      assert.equal(requests[3].data.use_agent,true);
+    """)
+
+
+def test_agent_record_separates_last_attempt_from_the_visible_version():
+    _run_authoring(r"""
+      const agent={status:'completed',model:'deepseek-flash',applied:true,revision:2,
+        stages:['零件分组','运动规划','随动复核'].map(stage=>({stage,ok:true}))};
+      const orig={id:'robot',inputs:{example:'neutral'},revision:2,phase:'pending',message:'预览',
+        last_agent:agent,versions:[
+          {revision:1,preview:true,downloads:[],summary:'旧版',agent:{status:'local',revision:1,stages:[]}},
+          {revision:2,preview:true,downloads:[],summary:'四轴提案',agent}
+        ]};
+      const line=$('agent-run');
+      reply=()=>orig;
+      await panel.submit('state?id=robot');
+      assert.equal(line.hidden,false);
+      assert.match(line.textContent,/本次已采用 Agent 结果.*deepseek-flash.*零件分组 → 运动规划 → 随动复核/);
+      assert.equal($('change').textContent,'四轴提案');
+      reply=()=>({...orig,phase:'busy',message:'正在试动'});
+      await panel.submit('revise',{feedback:'锁定 J1'});
+      assert.equal(line.hidden,true);
+      assert.equal(line.textContent,'');
+      assert.equal($('change').hidden,true);
+      const failed={status:'failed',model:agent.model,applied:false,revision:null,
+        stages:[{stage:'锁定判断',ok:true},{stage:'随动复核',ok:false}]};
+      reply=()=>({...orig,last_agent:failed,phase:'needs_input',message:'试动未通过'});
+      poll();
+      await new Promise(setImmediate);
+      assert.equal($('status').textContent,'试动未通过');
+      assert.match(line.textContent,/本次已请求 Agent（deepseek-flash），未采用结果，仍显示第 2 版.*锁定判断 → 随动复核（无有效回复）/);
+      assert.equal($('change').hidden,true);
+      assert.equal($('change').textContent,'');
+      panel.display(1);
+      assert.match(line.textContent,/第 1 版仅本地处理，未调用 Agent/);
+      assert.doesNotMatch(line.textContent,/deepseek/);
+      panel.display(2);
+      assert.match(line.textContent,/仍显示第 2 版/);
+      reply=()=>({...orig,last_agent:null,phase:'confirmed'});
+      await panel.submit('state?id=robot');
+      assert.match(line.textContent,/第 2 版已采用 Agent 结果/);
+      assert.equal($('change').hidden,false);
+      reply=()=>({...orig,last_agent:{...failed,revision:2},versions:[
+        {...orig.versions[1],summary:'回退到本地几何提案'}]});
+      await panel.submit('state?id=robot');
+      assert.match(line.textContent,/未采用结果/);
+      assert.doesNotMatch(line.textContent,/仍显示/);
+      assert.equal($('change').textContent,'回退到本地几何提案');
+      panel.open();
+      assert.equal(line.hidden,true);
+      reply=()=>({...orig,last_agent:failed,phase:'failed',revision:0,versions:[]});
+      await panel.submit('state?id=robot');
+      assert.match(line.textContent,/本次已请求 Agent.*未采用结果/);
+      assert.doesNotMatch(line.textContent,/仍显示/);
+      reply=()=>({...orig,last_agent:null,versions:[{revision:2,preview:true,downloads:[],summary:'旧任务'}]});
+      await panel.submit('state?id=robot');
+      assert.equal(line.hidden,true);
+      assert.equal($('change').textContent,'旧任务');
     """)
 
 

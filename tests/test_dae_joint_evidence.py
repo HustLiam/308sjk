@@ -7,7 +7,8 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import pytest
 
-from src.agent.scene_agent.dae_joint_evidence import collect_evidence
+from src.agent.scene_agent import dae_joint_evidence
+from src.agent.scene_agent.dae_joint_evidence import _axis_pairs, collect_evidence
 from src.agent.scene_agent.handoff_input import _turntable, stage_input
 
 
@@ -29,6 +30,39 @@ def test_nested_chain_uses_parent_frames_and_preserves_followers(tmp_path):
     assert '仿真' in packet['basis']
     source['joints'] = rows
     assert collect_evidence(source, root) == []
+
+
+def test_anonymous_geometry_keeps_four_interfaces_and_flange_without_guessing_motion(tmp_path):
+    arm = Path(__file__).resolve().parents[1] / 'examples/robotcell/static_linkage/neutral.dae'
+    source, root = stage_input(tmp_path, path=str(arm))
+    packet, = collect_evidence(source, root)
+    assert not packet['proposals'] and not packet['axis_pairs_truncated']
+    encoded = json.dumps(packet, allow_nan=False)
+    assert not any(name in encoded for name in ('base', 'turntable', 'forearm', 'wrist', 'flange'))
+    pairs = packet['axis_pairs']
+    assert [(p['id'], p['line_id']) for p in pairs] == [(f'A{i}', f'L{i}') for i in range(1, 6)]
+    assert [(p['a'], p['b']) for p in pairs] == [
+        ('Part006', 'Part003'), ('Part003', 'Part008'), ('Part008', 'Part005'),
+        ('Part005', 'Part002'), ('Part002', 'Part004')]
+    assert all(p['nested'] and p['gap_m'] == 0 and p['radius_m'] > 0 for p in pairs)
+    np.testing.assert_allclose([p['axis'] for p in pairs], [[0, 0, 1]] + [[0, 1, 0]] * 3 + [[0, 0, 1]])
+    np.testing.assert_allclose([p['origin_m'] for p in pairs],
+        [[0, 0, .147], [.057, 0, .386], [-.184, 0, .986], [.473, 0, .887], [.494, -.072, .710]], atol=1e-6)
+
+
+def test_pairs_merge_opposite_duplicate_rings_but_keep_parallel_axes(monkeypatch):
+    def part(ident, z, sign):
+        return dict(id=ident, parent=None, has_geometry=True, position_m=[0, 0, z],
+                    bounds_m=[[-.1, -.1, z], [.5, .1, z+.1]],
+                    rings=[dict(axis=[0, 0, sign], center_m=[x, 0, z], radius_m=.1)
+                           for x in (0, 0, .4)])
+    nodes = {'p': part('p', 0, -1), 'q': part('q', .12, 1), 'far': part('far', 1, 1)}
+    pairs, truncated = _axis_pairs(nodes)
+    assert not truncated
+    assert [(p['a'], p['b'], p['line_id']) for p in pairs] == [('p', 'q', 'L1'), ('p', 'q', 'L2')]
+    assert all(p['axis'] == [0, 0, 1] and p['gap_m'] == pytest.approx(.02) for p in pairs)
+    monkeypatch.setattr(dae_joint_evidence, '_MAX_AXIS_PAIRS', 1)
+    assert _axis_pairs(nodes) == (pairs[:1], True)
 
 
 def _assembly(folder, x=0, extra='', nested=''):
@@ -69,12 +103,25 @@ def test_index_keeps_external_shapes_on_local_links(tmp_path, monkeypatch):
     assert nodes['J1']['parent'] == 'machine' and nodes['J1']['has_geometry']
     assert nodes['ground']['position_m'] == pytest.approx([.5, .43, .04])
     assert nodes['J1']['rings'][0]['axis'] == pytest.approx([0, -.5, np.sqrt(.75)])
+    pairs = packet['axis_pairs']
+    assert [(p['a'], p['b']) for p in pairs] == [('ground', 'J1'), ('ground', 'cap'), ('J1', 'cap')]
+    direction = np.array([0, -.5, np.sqrt(.75)])
+    assert all(not p['nested'] and p['line_id'] == 'L1' and p['axis'] == pytest.approx(direction) for p in pairs)
+    assert pairs[0]['origin_m'] == pytest.approx([.5, .43, .04] + .12 * direction)
     row, = packet['proposals']
     assert '缺少' not in packet['basis']
     assert row['id'] not in nodes and row['device'] == 'D'
     assert (row['parent'], row['child'], row['followers']) == ('ground', 'J1', ['cap'])
     assert row['origin_m'] == pytest.approx([0, 0, .12])
     assert row['axis'] == pytest.approx([0, 0, 1])
+
+
+def test_neighbour_limit_does_not_truncate_local_chain(tmp_path, monkeypatch):
+    monkeypatch.setattr(dae_joint_evidence, '_MAX_NEIGHBOURS', 1)
+    packet, = collect_evidence(dict(devices=[_assembly(tmp_path)]), tmp_path)
+    assert packet['axis_pairs_truncated'] and len(packet['axis_pairs']) == 1
+    row, = packet['proposals']
+    assert (row['parent'], row['child'], row['followers']) == ('ground', 'J1', ['cap'])
 
 
 @pytest.mark.parametrize('offset,extra', [
@@ -85,6 +132,8 @@ def test_no_guess_from_names_or_ambiguous_matches(tmp_path, offset, extra):
     device = _assembly(tmp_path, offset, extra)
     packet, = collect_evidence(dict(devices=[device]), tmp_path)
     assert packet['nodes'] and packet['basis'] and not packet['proposals']
+    if offset:
+        assert all('J1' not in (p['a'], p['b']) for p in packet['axis_pairs'])
 
 
 @pytest.mark.parametrize('name,x,follows', [

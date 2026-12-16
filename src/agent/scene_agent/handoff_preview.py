@@ -142,7 +142,27 @@ def reviewable(variant):
                 and not variant.get('missingRobotAxes'))
 
 
-def build_motion_preview(sheet, source, root, *, drafts=None, progress=None):
+def _measurements(report, child_changes):
+    """Summarize checked poses by test ID. Pose changes are unsigned, unlike joint deltas."""
+    summary = {}
+    for result in report['results']:
+        check = result['id']
+        change = child_changes[check]
+        measured = result['measurements']
+        errors = [m['error'] for m in measured.values()] + list(result['fixed_pair_errors'].values())
+        # verify_motion checks both ancestry and poses before returning these groups.
+        # A full revolution can return a follower to the same measured pose.
+        summary[check] = dict(
+            child_change_mm=change['position_mm'], child_rotation_deg=change['rotation_deg'],
+            observed_follows=[key for key, m in measured.items() if m['expected'] == 'follows'],
+            observed_stationary=[key for key, m in measured.items() if m['expected'] == 'stationary'],
+            returned_to_initial=result['returned_to_initial'],
+            max_error_mm=max(e['position_mm'] for e in errors),
+            max_error_deg=max(e['rotation_deg'] for e in errors))
+    return summary
+
+
+def build_motion_preview(sheet, source, root, *, drafts=None, progress=None, observe=False):
     """Stage and re-import up to eight alternatives. Checks are never approvals."""
     import mujoco
 
@@ -210,8 +230,11 @@ def build_motion_preview(sheet, source, root, *, drafts=None, progress=None):
                     progress(f'{step} · 正在用 MuJoCo 检查导轨随动和机械臂复位…')
                 elif progress and design.get('format') == 'robotcell.step_baseline/1':
                     progress(f"正在用 MuJoCo 复验 {len(design['checks'])} 项运动、随动和复位，并与 STEP 初态逐件比对…")
-                report = verify_motion(folder)
+                child_changes = {} if observe else None
+                report = verify_motion(folder, child_changes=child_changes)
                 variant.update(passed=report['passed'], checks=len(report['results']))
+                if observe:
+                    variant['measurements'] = _measurements(report, child_changes)
                 if design.get('format') == 'robotcell.step_baseline/1':
                     from .step_baseline import verify_baseline
                     poses = verify_baseline(folder, design)

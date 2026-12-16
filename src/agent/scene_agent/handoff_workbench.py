@@ -18,6 +18,43 @@ from .handoff_review_page import workbench_page, write_review_page
 from .web import IDENT, SceneWebError
 
 
+def _tracked_client(workbench, record):
+    """Record only real calls and short response identifiers. Never store prompts or credentials."""
+    from .dae_part_roles import ROLE_PROMPT
+    from .dae_motion_agent import _PLAN, _REVIEW
+    from .dae_lock_request import LOCK_PROMPT
+    phases = {ROLE_PROMPT:'零件分组', _PLAN:'运动规划', LOCK_PROMPT:'锁定判断', _REVIEW:'随动复核'}
+    client = workbench._review_client()
+
+    class Client:
+        def chat_completions(self, payload):
+            trace = record['last_agent']
+            trace['model'] = payload['model']
+            stage = dict(stage=phases.get(payload['messages'][0]['content'], '反馈调整'), ok=False)
+            trace['stages'].append(stage)
+            response = client.chat_completions(payload)
+            if isinstance(response, dict):
+                if isinstance(response.get('id'),str) and re.fullmatch(r'[A-Za-z0-9_-]{6,128}', response['id']):
+                    stage['response_id'] = response['id']
+                stage['ok'] = bool(response.get('choices'))
+            return response
+    return Client()
+
+
+def _finish_trace(record, previous):
+    trace = record['last_agent']
+    published = record['revision'] > previous
+    if published:
+        trace['revision'] = record['revision']
+    local = trace.pop('_local_result', False)
+    if trace['stages']:
+        trace['applied'] = (published and not local and record['phase'] == 'pending'
+                            and trace['stages'][-1]['ok'])
+        trace['status'] = 'completed' if trace['applied'] else 'failed'
+    if published:
+        record['versions'][-1]['agent'] = deepcopy(trace)
+
+
 def _folder(workbench, ident):
     if not isinstance(ident, str) or not IDENT.fullmatch(ident):
         raise SceneWebError('运动学 DAE 任务不存在。', 404)
@@ -30,6 +67,7 @@ def _record(workbench, ident):
         raise SceneWebError('运动学 DAE 任务不存在。', 404)
     record = read_json(folder / 'state.json')
     if record['phase'] == 'busy' and ident not in getattr(workbench, 'dae_jobs', set()):
+        record.pop('last_agent', None)
         record.update(phase='failed', message='上次生成被中断，已保留完成的版本。')
         write_json(folder / 'state.json', record)
     return folder, record
@@ -157,7 +195,7 @@ def _explain(source, preview):
         preview['demo'] = True
 
 
-def _edit(source, root, edit, workbench, data):
+def _edit(source, root, edit, workbench, data, record=None):
     from .handoff_feedback import _fixed_overrides, _observe, _part_owner, propose_missing, revise_parameters
 
     require(isinstance(edit, dict), '无效的修订请求。')
@@ -185,7 +223,7 @@ def _edit(source, root, edit, workbench, data):
                 return propose_axis(source, edit['index'])
             if source['source']['groups'] or source.get('joints'):
                 return complete_motion(source)
-        return propose_missing(source, root, allow_trial=True, client=workbench._review_client()
+        return propose_missing(source, root, allow_trial=True, client=_tracked_client(workbench, record)
                                if data.get('use_agent') is True else None)
     require(kind == 'assign', '请选择零件归属或补全方式。')
     design = deepcopy(source)
@@ -251,6 +289,7 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
             draft.write_bytes(example['draft'].encode('utf-8'))
         else:
             preview = build_motion_preview(sheet, source, root, drafts=stage/'drafts',
+                                           observe=source['source'].get('motion_proposal', {}).get('kind') == 'static_dae',
                                            progress=lambda message: _progress(folder, record, message))
         variants = preview['variants']
         allowed = [i for i, v in enumerate(variants, 1) if reviewable(v)]
@@ -258,6 +297,8 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
         if not static and not any(v['axes'] for v in variants):
             raise SceneWebError(next((v['error'] for v in variants if v['error']), '没有可用的运动检查。'))
         _explain(source, preview)
+        if not prepared and preview.get('proposal', {}).get('kind') == 'static_dae':
+            preview['proposal'] = dict(preview['proposal'], edited=True)
         write_review_page(sheet, source, stage / 'review.html', preview=preview, focus=focus)
         version = dict(revision=revision, summary=summary, preview=True, confirmed=False,
                        downloads=[], assets={}, nodes=record['nodes'], static=static,
@@ -292,7 +333,7 @@ def _write_version(folder, record, source, root, feedback, summary, *, focus=Non
                   message=notice or message)
 
 
-def _feedback(source, root, text, workbench, data):
+def _feedback(source, root, text, workbench, data, record):
     from .handoff_feedback import revise_source
 
     explicit = data.get('force_agent') is True
@@ -300,14 +341,15 @@ def _feedback(source, root, text, workbench, data):
     return revise_source(source, root, text, device=data.get('device') or None,
                          joint=data.get('joint') or None,
                          force_agent=explicit,
-                         client=workbench._review_client() if data.get('use_agent') is True else None)
+                         client=_tracked_client(workbench, record) if data.get('use_agent') is True else None)
 
 
 def _rail_example(data):
     return data.get('example') == 'rail' and not any(data.get(k) for k in ('path', 'joint_path', 'request'))
 
 
-def _infer_version(workbench, folder, record, source, root, text, use_agent, *, replan=False):
+def _infer_version(workbench, folder, record, source, root, text, use_agent, *, replan=False, lock_device=None):
+    from .dae_lock_request import parse_locks
     """Publish only the verified draft. Failed attempts never become revisions."""
     from .dae_motion_agent import infer_motion
 
@@ -325,7 +367,8 @@ def _infer_version(workbench, folder, record, source, root, text, use_agent, *, 
             # A model can propose topology. Only the local parser can change quantities.
             local = plan['source']['motion_proposal']['method'] == 'geometry'
             numeric = re.search(r'限位|初始|反向|反转|轴向改|轴心\s*[(（]|\d\s*(?:度|°|毫米|mm|deg)', text, re.I)
-            if text and (numeric or (local and not use_agent and re.search(r'跟随|跟着|归属|带动|改为固定|不动|一起转|夹爪', text))):
+            if text and (numeric or (local and not use_agent and not parse_locks(text)[1]
+                                     and re.search(r'跟随|跟着|归属|带动|改为固定|不动|一起转|夹爪', text))):
                 try:
                     revised, applied = revise_source(plan, root, text)
                     plan.update(revised)
@@ -334,7 +377,7 @@ def _infer_version(workbench, folder, record, source, root, text, use_agent, *, 
             progress('正在写入候选运动链，回读 DAE 并用 MuJoCo 检查随动与复位…')
             sheet = prepare_review(plan, root, feedback=text)
             drafts = Path(tmp)/uuid.uuid4().hex
-            preview = build_motion_preview(sheet, plan, root, drafts=drafts, progress=progress)
+            preview = build_motion_preview(sheet, plan, root, drafts=drafts, progress=progress, observe=True)
             variant = next((v for v in preview['variants'] if reviewable(v)), None)
             if not variant:
                 detail = next((v['error'] for v in preview['variants'] if v['error']), '')
@@ -343,8 +386,9 @@ def _infer_version(workbench, folder, record, source, root, text, use_agent, *, 
             prepared = sheet, preview, drafts
             return dict(variant, meshes=variant.get('meshes', preview['meshes']))
 
-        design, label = infer_motion(source, root, text, client=workbench._review_client() if use_agent else None,
-                                     progress=progress, verify=verify)
+        design, label = infer_motion(source, root, text, client=_tracked_client(workbench, record) if use_agent else None,
+                                     progress=progress, verify=verify, lock_device=lock_device)
+        record['last_agent']['_local_result'] = design['source']['motion_proposal']['method'] != 'agent'
         if replan:
             require(design['source']['motion_proposal']['method'] == 'agent', label + ' 已保留原版本。')
         summary = f'{label} · {len(design["joints"])} 个运动副 · {len(design["pairs"])} 处固定安装。仿真参数待确认。' + applied
@@ -369,9 +413,10 @@ def _start(workbench, folder, record, data):
                            'ST010 导轨练习 · 滑台移动 100 mm', example=sample)
             return
         _progress(folder, record, '样例预览不可用或资料已变化，正在从公开 AML 重新生成导轨练习…')
-    if example == 'linkage':
+    if example in ('linkage', 'neutral'):
         require(not path, '内置样件与外部 DAE 只能选择一种。')
-        path = Path(__file__).resolve().parents[3]/'examples/robotcell/static_linkage/arm.dae'
+        sample_file = 'neutral.dae' if example == 'neutral' else 'arm.dae'
+        path = Path(__file__).resolve().parents[3]/'examples/robotcell/static_linkage'/sample_file
         example = ''
     source, root = stage_input(folder, path=path, example=example, joint_path=data.get('joint_path') or '')
     root = Path(root).resolve()
@@ -407,11 +452,12 @@ def _start(workbench, folder, record, data):
             return
         except ValueError as exc:
             notice = str(exc)
-            if text and not data.get('use_agent'):
+            from .dae_lock_request import parse_locks
+            if text and not data.get('use_agent') and not parse_locks(text)[1]:
                 notice = ''  # Allow an explicit local one-axis instruction on ambiguous geometry.
     if text and not notice:
         try:
-            source, summary = _feedback(_select(source), root, text, workbench, data)
+            source, summary = _feedback(_select(source), root, text, workbench, data, record)
         except ValueError as error:
             notice = str(error)
             summary = '保留现有方案，需求尚未应用'
@@ -454,16 +500,23 @@ def _revise(workbench, folder, record, data):
         snapshot = folder/'input-index.json'
         require(record.get('input_digest') == sha256(snapshot.read_bytes()).hexdigest(),
                 '原始资料校验失败，请重新导入。')
-        _infer_version(workbench, folder, record, read_json(snapshot), root, text, True, replan=True)
+        _infer_version(workbench, folder, record, read_json(snapshot), root, text, True, replan=True,
+                       lock_device=data.get('device'))
         return
     if (version['static'] and source['source'].get('kind') != 'step_motion'
             and data.get('use_agent') is True and (not edit or isinstance(edit, dict) and edit.get('kind') == 'suggest')):
         _infer_version(workbench, folder, record, source, root, text, True)
         return
+    from .dae_lock_request import parse_locks
+    if not edit and source['source'].get('motion_proposal',{}).get('kind') == 'static_dae' and parse_locks(text)[1]:
+        require(not data.get('force_agent') or data.get('use_agent') is True, '请先选择提交给 Agent。')
+        _infer_version(workbench, folder, record, source, root, text, data.get('use_agent') is True,
+                       lock_device=data.get('device'))
+        return
     if edit:
-        proposed, summary = _edit(source, root, edit, workbench, data)
+        proposed, summary = _edit(source, root, edit, workbench, data, record)
     else:
-        proposed, summary = _feedback(source, root, text, workbench, data)
+        proposed, summary = _feedback(source, root, text, workbench, data, record)
     focus = dict(device=data.get('device'), joint=data.get('joint'))
     # Prefer the changed axis even when the reviewer typed its name while another was playing.
     for group, key in (('checks', 'joint'), ('joints', 'id')):
@@ -567,6 +620,12 @@ def submit(workbench, action, data):
                    'dae-confirm':'重建并检查 DAE 交接包…'}[action]
         if action == 'dae-revise' and data.get('force_agent') is True:
             message = '正在处理运动反馈，生成后会自动播放新版，等待你确认。'
+        previous = record['revision']
+        record.pop('last_agent', None)
+        # Only motion proposals may replace the trace displayed for a revision.
+        proposing = action in ('dae-start', 'dae-revise')
+        if proposing:
+            record['last_agent'] = dict(status='local', model='', stages=[], applied=False, revision=None)
         record.update(phase='busy', started=time.time(),
                       message='正在打开 ST010 导轨练习…' if rail else message)
         if rail:
@@ -604,6 +663,8 @@ def submit(workbench, action, data):
                               message=str(error)[:800] or '生成失败，请核对输入。')
             finally:
                 with workbench.lock:
+                    if proposing:
+                        _finish_trace(record, previous)
                     workbench.dae_jobs.discard(ident)
                     if rail:
                         workbench.rail_job = None

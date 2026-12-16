@@ -25,10 +25,14 @@ function isArm(a) {
   const chain=axesFor(a.device);
   return (chain.length===6||cad?.reference) && chain.every(x=>x.kind==='revolute');
 }
+function roleOf(a,id) {
+  if(!inferred||inferred.edited) return;
+  return inferred.devices.find(d=>d.device===a.device)?.roles?.find(r=>r.id===id);
+}
 function action(a) {
   if(inferred) {
     const part=variant.parts?.find(p=>p.device===a.device&&p.id===a.child);
-    const name=part?.name?.replace(/^J\d+[ _-]+/i,'');
+    const name=roleOf(a,a.child)?.role||part?.name?.replace(/^J\d+[ _-]+/i,'');
     if(/^J\d+基座$/i.test(name)) return '带动 '+name;
     if(name&&name.length<=10) return name+(a.kind==='prismatic'?'平移':'旋转');
   }
@@ -40,6 +44,12 @@ function action(a) {
   return a.kind==='prismatic'?'直线移动':'旋转';
 }
 function explain(a) {
+  const role=roleOf(a,a.child);
+  if(role) {
+    const roles=inferred.devices.find(d=>d.device===a.device).roles;
+    const members=roles.filter(p=>p.owner===a.child).map(p=>p.role+' '+p.id);
+    return a.child+' · '+(members.length?'观察'+members.join('、')+'是否一起动。':role.evidence);
+  }
   if(a.tool==='parallel_gripper') return '观察两根夹指是否随法兰一起转动。腕部保持原位，夹指间距不变。';
   if(cad?.simulated&&a.label==='J6') return '只有补入的指针转动。它只表示轴线和方向，不能证明实物法兰结构。';
   const follow=new Set(a.moving), active=new Set(a.active);
@@ -187,10 +197,13 @@ function group(id) {
   }
   if(inferred&&!tour) {
     const parts=variant.parts?.filter(p=>p.device===id)||[];
-    const source=inferred.method==='agent'?'Agent 提案并复核':'本地几何提案';
+    const source=inferred.edited?'修改后已复验':inferred.method!=='agent'?'本地几何提案':
+      inferred.attempt===2?'Agent 已修正并复核':'Agent 提案并复核';
     const evidence=inferred.devices.find(d=>d.device===id);
     $('title').textContent=parts.length+' 个零件 · '+axes.length+' 个运动副';
-    $('lead').textContent=source+' · '+(evidence?.basis||inferred.assumption);
+    const note=evidence?.dismissed?.[0]?.evidence;
+    $('lead').textContent=source+' · '+(inferred.edited?inferred.assumption:evidence?.basis||inferred.assumption)+
+      (note&&!inferred.edited?' '+note:'');
   } else if(cad) {
     $('title').textContent='检测到 '+cad.count+' 个零件 · '+(cad.reference?'推测有 '+cad.lines+' 个转动副':cad.lines+' 组候选轴线');
     $('lead').textContent=cad.reference&&cad.simulated?'J2 有两种零件归属。J6 缺少独立末端，暂用仿真指针演示。':
@@ -298,7 +311,15 @@ function describe(axis) {
   const count=attach.filter(p=>p.id!=='simulation_tip'&&!p.simulated).length;
   let hint=axis.basis||'';
   if(inferred) {
-    hint='带动 '+count+' 个零件（含主动件）。'+hint;
+    const result=variant.measurements?.[axis.check];
+    if(result) {
+      const rotation=axis.kind==='revolute';
+      const change=rotation?result.child_rotation_deg:result.child_change_mm;
+      const trial=Number(change.toFixed(3))+(rotation?'°':' mm');
+      hint='带动 '+count+' 件（含主动件） · MuJoCo 试动'+(rotation?'转角 ':'位移 ')+trial+
+        (result.returned_to_initial?'，已复位。':'，未复位。');
+      if(!inferred.edited&&!roleOf(axis,axis.child)) hint+=' '+(axis.basis||'');
+    } else hint='带动 '+count+' 个零件（含主动件）。'+hint;
     if(activeReview) {
       const controls=$('evidenceActions');
       controls.hidden=false;
